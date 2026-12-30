@@ -1,0 +1,66 @@
+# Sort Race
+
+Rust and Python sort the same data with the same algorithm, side by side in your browser.
+Rust on top, Python below, each on its own copy.
+
+**<https://neyu703.github.io/sort-race/>**
+
+## What you can do
+
+- **Race**: both run at full speed, with a picture about 30 times a second.
+- **Measure**: no animation. Each side repeats the sort for half a second and shows the average.
+- **Step**: up to 256 values, the same number of steps per second on both sides.
+- Pick one of 14 algorithms, up to a million values, four kinds of data and a seed.
+
+Keyboard: <kbd>Space</kbd> starts and stops, and in step mode <kbd>.</kbd> steps and <kbd>R</kbd> restarts.
+
+It can be added to the home screen and works offline after the first visit.
+
+## How fair is it?
+
+- Both sides generate the data from the same seed and count every comparison and every element
+  written, including writes into helper buffers. `golden/golden.tsv` pins data, counts and complete
+  step traces, and the Rust and Python tests both check against it.
+- The algorithms are written out by hand and mirror each other line by line. Neither uses its
+  language's sort, except in the entry that says so.
+- One clock serves both (`src/worker/host.ts`). Time spent making and sending pictures is not
+  counted, and both sides are interrupted after the same number of operations.
+- Counting is part of the work. In Rust it is inlined away almost completely, in Python every
+  counted operation is a method call. The factor is for code written like this, not a general one.
+- Python here is CPython compiled to WebAssembly (Pyodide), which is slower than CPython installed
+  on the same machine.
+- A first run also pays for the browser compiling the WebAssembly, so **Race** shows Rust somewhat
+  slower than **Measure** does. Use Measure for numbers.
+
+## Build
+
+Needs Rust (the toolchain file picks the version), Node 22 and pnpm.
+
+```sh
+pnpm install
+pnpm dev      # or: pnpm build && pnpm preview
+```
+
+## Check
+
+```sh
+(cd rust && cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings)
+(cd python && uv sync && uv run mypy && uv run pyright && uv run pytest --cov)
+pnpm check && pnpm test
+pnpm build && pnpm e2e
+```
+
+After changing an algorithm in both languages, `UPDATE_GOLDEN=1 cargo test` in `rust/` rewrites
+the golden table.
+
+## Layout
+
+| Folder                | Contents                                         |
+| --------------------- | ------------------------------------------------ |
+| `rust/`               | the Rust algorithms and their Wasm bindings      |
+| `python/`             | the same in Python                               |
+| `src/worker/`         | one Web Worker per language and the shared clock |
+| `src/app/`, `src/ui/` | React and Redux                                  |
+
+Publishing: every push to `main` builds, tests and deploys to GitHub Pages. In the repository
+settings, Pages must use **GitHub Actions** as its source.

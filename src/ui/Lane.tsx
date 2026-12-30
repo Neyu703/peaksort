@@ -33,8 +33,9 @@ export function Lane({ side }: { side: Side }) {
   const playing = useAppSelector((state) => state.race.playing)
   const stepping = mode === 'step'
   let status = describe(lane.status, mode)
-  if (stepping && lane.steps > 0 && position > 0)
+  if (stepping && lane.steps > 0 && (playing || position > 0)) {
     status = position >= lane.steps ? 'Sorted' : playing ? 'Playing' : 'Paused'
+  }
   const busy = lane.status === 'loading' || lane.status === 'preparing'
   const unmeasured = stepping || lane.elapsed === null
 

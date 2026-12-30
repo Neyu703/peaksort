@@ -29,4 +29,12 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 )
 
-if (import.meta.env.PROD) registerWorker(navigator.serviceWorker)
+// Only once Python has arrived: the service worker then finds its 12 MB in the HTTP cache
+// instead of downloading them a second time alongside.
+if (import.meta.env.PROD) {
+  const unsubscribe = store.subscribe(() => {
+    if (store.getState().race.lanes.python.status === 'loading') return
+    unsubscribe()
+    registerWorker(navigator.serviceWorker)
+  })
+}

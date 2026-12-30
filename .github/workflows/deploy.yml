@@ -1,0 +1,72 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Install Rust from rust-toolchain.toml
+        run: rustup toolchain install
+        working-directory: rust
+      - name: Rust checks and tests
+        working-directory: rust
+        run: |
+          cargo fmt --all --check
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings
+          cargo test --locked --workspace
+      - name: Python checks and tests
+        working-directory: python
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install --quiet mypy==1.19.1 'pyright[nodejs]==1.1.408' pytest==9.1.1 pytest-cov==7.0.0
+          .venv/bin/mypy
+          .venv/bin/pyright --pythonpath .venv/bin/python
+          .venv/bin/pytest --cov
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      # The type check reads the generated bindings.
+      - run: pnpm wasm
+      - run: pnpm check
+      - run: pnpm test
+      - run: pnpm build
+      - name: Race in a real browser, online and offline
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          pnpm e2e
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

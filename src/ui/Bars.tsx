@@ -7,15 +7,16 @@ export function Bars({ side, label }: { side: Side; label: string }) {
   const ref = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
-    const canvas = ref.current
-    const context = canvas?.getContext('2d')
-    if (!canvas || !context) return
+    const canvas = ref.current!
+    const found = canvas.getContext('2d')
+    if (!found) return
+    const context = found
     const style = getComputedStyle(canvas)
     let pending = 0
 
     function paint(): void {
       pending = 0
-      drawFrame(context!, readFrame(side), canvas!.width, canvas!.height, {
+      drawFrame(context, readFrame(side), canvas.width, canvas.height, {
         bar: style.getPropertyValue('--lane').trim(),
         compare: style.getPropertyValue('--compare').trim(),
         write: style.getPropertyValue('--write').trim(),
@@ -25,7 +26,7 @@ export function Bars({ side, label }: { side: Side; label: string }) {
       pending ||= requestAnimationFrame(paint)
     }
     const resize = new ResizeObserver(() => {
-      const ratio = window.devicePixelRatio || 1
+      const ratio = window.devicePixelRatio
       canvas.width = Math.round(canvas.clientWidth * ratio)
       canvas.height = Math.round(canvas.clientHeight * ratio)
       // Resizing wipes the canvas: repaint at once, or it flickers.

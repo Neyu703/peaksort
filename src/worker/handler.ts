@@ -49,9 +49,8 @@ export function createHandler(
     const host = createHost(message.live, now, (progress) => {
       post({ type: 'frame', id: message.id, ...progress }, [progress.columns.buffer])
     })
-    const [comparisons = -1, writes = -1, elapsed = 0, runs = 1, sorted = 0] = Array.from(
-      job.job.run(host, message.budget),
-    )
+    const result = job.job.run(host, message.budget)
+    const [comparisons, writes, elapsed, runs, sorted] = [result[0]!, result[1]!, result[2]!, result[3]!, result[4]!]
     post({
       type: 'done',
       id: message.id,
@@ -65,10 +64,10 @@ export function createHandler(
 
   async function handle(message: ToWorker): Promise<void> {
     if (message.type === 'init') {
-      loading = load(message.base)
+      const started = load(message.base)
+      loading = started
       try {
-        const engine = await loading
-        if (engine) post({ type: 'ready', runtime: engine.runtime })
+        post({ type: 'ready', runtime: (await started).runtime })
       } catch (error) {
         loading = Promise.resolve(null)
         post({ type: 'failed', id: null, message: describe(error) })
