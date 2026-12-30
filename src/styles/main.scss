@@ -1,0 +1,214 @@
+@use 'tokens';
+@use 'controls';
+@use 'lane';
+
+$display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html {
+  background: var(--bg);
+  color: var(--label);
+  font:
+    100%/1.4 'Barlow',
+    system-ui,
+    sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  overscroll-behavior: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+// Phone upright: lanes on top, controls within reach of the thumb.
+.app {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 100svh;
+  padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+
+  &__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 12px;
+
+    h1 {
+      font: 600 1.75rem/1.1 $display;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    p {
+      color: var(--label-secondary);
+      font-size: 0.875rem;
+    }
+  }
+
+  &__lanes {
+    display: grid;
+    // Lanes share what is left; on small phones they keep this height and the page scrolls.
+    grid-template-rows: repeat(2, minmax(168px, 1fr));
+    flex: 1;
+    gap: 16px;
+  }
+
+  &__panel {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+}
+
+.verdict {
+  min-height: 2.5rem;
+  text-align: center;
+
+  &__headline {
+    font: 600 1.75rem/1.1 $display;
+  }
+
+  &__detail {
+    color: var(--label-secondary);
+    font-size: 0.875rem;
+  }
+}
+
+// Wide screens and phones held sideways: controls move to the side, the lanes keep the height.
+@media (min-width: 900px), (orientation: landscape) and (max-height: 600px) {
+  .app {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(280px, 30vw, 400px);
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100svh;
+    min-height: 0;
+
+    &__head {
+      grid-column: 1 / -1;
+    }
+
+    &__lanes {
+      grid-template-rows: repeat(2, minmax(0, 1fr));
+    }
+
+    &__panel {
+      justify-content: space-between;
+      min-height: 0;
+      overflow-y: auto;
+      // Room for focus rings, which the scrolling box would cut off.
+      padding: 4px;
+    }
+  }
+
+  .verdict {
+    text-align: left;
+  }
+}
+
+@media (min-width: 900px) and (min-height: 601px) {
+  .app {
+    column-gap: 32px;
+    padding-inline: 32px;
+    padding-block: 24px;
+    max-width: 1800px;
+    margin-inline: auto;
+
+    &__panel {
+      justify-content: flex-start;
+      gap: 24px;
+    }
+  }
+}
+
+@media (orientation: landscape) and (max-height: 600px) {
+  .app {
+    gap: 8px 16px;
+
+    &__head p {
+      display: none;
+    }
+
+    &__head h1 {
+      font-size: 1.25rem;
+    }
+
+    &__lanes {
+      gap: 8px;
+    }
+  }
+}
+
+// Small upright phones: give up explanations before the lanes or the start button.
+@media (max-width: 899px) and (orientation: portrait) and (max-height: 720px) {
+  .app {
+    gap: 8px;
+
+    &__head p,
+    .controls__note {
+      display: none;
+    }
+
+    &__head h1 {
+      font-size: 1.25rem;
+    }
+
+    &__lanes {
+      grid-template-rows: repeat(2, minmax(124px, 1fr));
+      gap: 8px;
+    }
+
+    &__panel,
+    .controls {
+      gap: 6px;
+    }
+
+    .fields {
+      gap: 4px 8px;
+    }
+
+    .field {
+      gap: 0;
+    }
+
+    .button--primary {
+      min-height: 48px;
+    }
+  }
+
+  .verdict {
+    min-height: 2rem;
+
+    &__headline {
+      font-size: 1.25rem;
+    }
+
+    // The mode's explanation; a verdict's detail stays.
+    &__detail:only-child {
+      display: none;
+    }
+  }
+}

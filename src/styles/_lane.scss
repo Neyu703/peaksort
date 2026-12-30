@@ -1,0 +1,171 @@
+$display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+
+.lane {
+  --lane: var(--rust);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  container-type: size;
+
+  &--python {
+    --lane: var(--python);
+  }
+
+  &__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 12px;
+  }
+
+  &__title {
+    min-width: 0;
+
+    h2 {
+      color: var(--lane);
+      font: 600 1.5rem/1 $display;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+  }
+
+  &__runtime {
+    color: var(--label-secondary);
+    font-size: 0.75rem;
+  }
+
+  &__time {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    white-space: nowrap;
+  }
+
+  &__value {
+    font: 600 2rem/1 $display;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__unit {
+    color: var(--label-secondary);
+    font-size: 0.75rem;
+  }
+
+  &__stage {
+    position: relative;
+    flex: 1;
+    min-height: 56px;
+    border-bottom: 2px solid var(--lane);
+  }
+
+  &__bars {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  &__overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    padding: 8px;
+    overflow: auto;
+    background: rgb(17 18 20 / 82%);
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
+  &__loader {
+    width: 144px;
+    height: 4px;
+    background: linear-gradient(90deg, var(--lane) 40%, var(--surface-pressed) 40%);
+    background-size: 200% 100%;
+    animation: load 1.2s linear infinite;
+  }
+
+  &__stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    gap: 12px;
+    font-variant-numeric: tabular-nums;
+
+    dt {
+      color: var(--label-secondary);
+      font-size: 0.75rem;
+    }
+
+    dd {
+      font-weight: 600;
+      font-size: 0.9375rem;
+    }
+  }
+
+  &__status {
+    min-width: 6.5em;
+    text-align: right;
+
+    &--done dd {
+      color: var(--lane);
+
+      &::before {
+        content: '✓ ';
+      }
+    }
+
+    &--failed dd {
+      color: var(--danger);
+    }
+  }
+}
+
+// Short lanes give the height to the bars.
+@container (max-height: 170px) {
+  .lane__runtime {
+    display: none;
+  }
+
+  .lane__value {
+    font-size: 1.5rem;
+  }
+
+  .lane__time {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .lane__stats div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 4px;
+  }
+
+  .lane__status dt {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+
+@keyframes load {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lane__loader {
+    animation: none;
+  }
+}

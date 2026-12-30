@@ -1,0 +1,144 @@
+import type { Algorithm, Distribution, Mode } from './types'
+
+export interface AlgorithmInfo {
+  id: Algorithm
+  label: string
+  group: 'Simple' | 'Fast' | 'No comparisons' | 'Extra'
+  /** One line on how it works. */
+  note: string
+  maxLength: number
+}
+
+const QUADRATIC = 10_000
+const ANY = 1_000_000
+
+export const ALGORITHMS: readonly AlgorithmInfo[] = [
+  {
+    id: 'bubble',
+    label: 'Bubble sort',
+    group: 'Simple',
+    maxLength: QUADRATIC,
+    note: 'Swaps neighbours until the largest values have floated to the end. O(n²).',
+  },
+  {
+    id: 'cocktail',
+    label: 'Cocktail shaker sort',
+    group: 'Simple',
+    maxLength: QUADRATIC,
+    note: 'Bubble sort that runs in both directions. O(n²).',
+  },
+  {
+    id: 'insertion',
+    label: 'Insertion sort',
+    group: 'Simple',
+    maxLength: QUADRATIC,
+    note: 'Slides each value back into the sorted part. Quick on nearly sorted data, else O(n²).',
+  },
+  {
+    id: 'selection',
+    label: 'Selection sort',
+    group: 'Simple',
+    maxLength: QUADRATIC,
+    note: 'Picks the smallest remaining value. Many comparisons, few writes. O(n²).',
+  },
+  {
+    id: 'gnome',
+    label: 'Gnome sort',
+    group: 'Simple',
+    maxLength: QUADRATIC,
+    note: 'Walks forwards and steps back after every swap. O(n²).',
+  },
+  {
+    id: 'quick',
+    label: 'Quicksort',
+    group: 'Fast',
+    maxLength: ANY,
+    note: 'Splits around a pivot: smaller, equal, larger. O(n log n) on average.',
+  },
+  {
+    id: 'merge',
+    label: 'Merge sort',
+    group: 'Fast',
+    maxLength: ANY,
+    note: 'Sorts both halves, then merges them through a buffer. O(n log n).',
+  },
+  {
+    id: 'heap',
+    label: 'Heapsort',
+    group: 'Fast',
+    maxLength: ANY,
+    note: 'Builds a heap and takes the largest value off it. O(n log n).',
+  },
+  { id: 'shell', label: 'Shellsort', group: 'Fast', maxLength: ANY, note: 'Insertion sort with shrinking gaps.' },
+  { id: 'comb', label: 'Comb sort', group: 'Fast', maxLength: ANY, note: 'Bubble sort with shrinking gaps.' },
+  {
+    id: 'counting',
+    label: 'Counting sort',
+    group: 'No comparisons',
+    maxLength: ANY,
+    note: 'Counts every value and writes them back in order. O(n + k).',
+  },
+  {
+    id: 'radix',
+    label: 'Radix sort (LSD)',
+    group: 'No comparisons',
+    maxLength: ANY,
+    note: 'Sorts byte by byte, lowest first.',
+  },
+  {
+    id: 'bogo',
+    label: 'Bogosort',
+    group: 'Extra',
+    maxLength: 8,
+    note: 'Shuffles until it happens to be sorted. A joke.',
+  },
+  {
+    id: 'builtin',
+    label: 'Built-in sort',
+    group: 'Extra',
+    maxLength: ANY,
+    note: 'sort_unstable in Rust against list.sort in Python, which is C. Nothing can be counted.',
+  },
+]
+
+export const DISTRIBUTIONS: readonly { id: Distribution; label: string }[] = [
+  { id: 'random', label: 'Random' },
+  { id: 'nearly', label: 'Nearly sorted' },
+  { id: 'reversed', label: 'Reversed' },
+  { id: 'few', label: 'Few distinct values' },
+]
+
+export const MODES: readonly { id: Mode; label: string; note: string }[] = [
+  { id: 'race', label: 'Race', note: 'Full speed with snapshots. Only sorting is timed.' },
+  { id: 'measure', label: 'Measure', note: 'No animation: repeats for half a second and averages.' },
+  { id: 'step', label: 'Step', note: 'Same number of steps per second on both sides.' },
+]
+
+const LENGTHS = [
+  8, 16, 32, 64, 128, 256, 500, 1000, 2000, 5000, 10_000, 20_000, 50_000, 100_000, 200_000, 500_000, 1_000_000,
+]
+
+export const TRACE_LIMIT = 256
+
+export function info(algorithm: Algorithm): AlgorithmInfo {
+  const found = ALGORITHMS.find((entry) => entry.id === algorithm)
+  if (!found) throw new Error(`unknown algorithm: ${algorithm}`)
+  return found
+}
+
+/** Step mode records every operation, and the built-in sorts cannot be watched. */
+export function supports(algorithm: Algorithm, mode: Mode): boolean {
+  return mode !== 'step' || algorithm !== 'builtin'
+}
+
+export function lengthsFor(algorithm: Algorithm, mode: Mode): number[] {
+  const limit = Math.min(info(algorithm).maxLength, mode === 'step' ? TRACE_LIMIT : ANY)
+  return LENGTHS.filter((length) => length <= limit && (algorithm === 'bogo' || length >= 16))
+}
+
+/** The offered length closest to the wanted one. */
+export function fitLength(length: number, algorithm: Algorithm, mode: Mode): number {
+  return lengthsFor(algorithm, mode).reduce((best, candidate) =>
+    Math.abs(candidate - length) < Math.abs(best - length) ? candidate : best,
+  )
+}

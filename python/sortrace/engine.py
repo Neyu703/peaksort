@@ -1,0 +1,103 @@
+"""Timed runs and traces. The interface matches the Wasm `Job` of the Rust side."""
+
+from array import array
+from dataclasses import dataclass
+from typing import Final, Protocol
+
+from sortrace.data import Distribution, generate, is_distribution
+from sortrace.sorts import Algorithm, is_algorithm, sort
+from sortrace.tracker import Tracker
+
+# Step mode records every operation, which only fits small inputs.
+TRACE_LIMIT: Final = 256
+# Width of a snapshot: more columns than a phone or a laptop lane can show are wasted.
+COLUMNS: Final = 600
+
+
+class Host(Protocol):
+  """The browser's side of a run: it owns the clock and shows the snapshots."""
+
+  def start(self) -> None: ...
+
+  def due(self) -> bool:
+    """Whether a snapshot is wanted. Answering yes stops the clock until `frame` returns."""
+    ...
+
+  def frame(self, columns: "array[int]", comparisons: int, writes: int) -> None: ...
+
+  def elapsed(self) -> float:
+    """Milliseconds of sorting since `start`."""
+    ...
+
+
+def columns(values: list[int]) -> "array[int]":
+  """Minimum and maximum of each of at most `COLUMNS` equal slices, flattened."""
+  length = len(values)
+  count = min(length, COLUMNS)
+  result = array("I")
+  for column in range(count):
+    part = values[column * length // count : (column + 1) * length // count]
+    result.append(min(part))
+    result.append(max(part))
+  return result
+
+
+@dataclass(frozen=True, slots=True)
+class Job:
+  """One prepared input, so that the data exists before either side starts its clock."""
+
+  algorithm: Algorithm
+  seed: int
+  input: list[int]
+
+  def values(self) -> "array[int]":
+    return array("I", self.input)
+
+  def columns(self) -> "array[int]":
+    return columns(self.input)
+
+  def run(self, host: Host, budget: float) -> list[float]:
+    """Sorts fresh copies until `budget` milliseconds have passed, at least once.
+
+    Returns `[comparisons, writes, elapsed, runs, sorted]`, with counts of -1 for the built-in sort.
+    """
+
+    def observe(values: list[int], comparisons: int, writes: int) -> None:
+      if host.due():
+        host.frame(columns(values), comparisons, writes)
+
+    comparisons, writes, runs = -1, -1, 0
+    host.start()
+    while True:
+      values = self.input.copy()
+      if self.algorithm == "builtin":
+        values.sort()
+      else:
+        tracker = Tracker(values, observe)
+        sort(self.algorithm, tracker, self.seed)
+        comparisons, writes = tracker.comparisons, tracker.writes
+      runs += 1
+      elapsed = host.elapsed()
+      if elapsed >= budget:
+        break
+    host.frame(columns(values), max(comparisons, 0), max(writes, 0))
+    ordered = all(values[i - 1] <= values[i] for i in range(1, len(values)))
+    return [comparisons, writes, elapsed / runs, runs, int(ordered)]
+
+  def trace(self) -> "array[int]":
+    """Every operation of one run as triples."""
+    if len(self.input) > TRACE_LIMIT or self.algorithm == "builtin":
+      raise ValueError("this input cannot be traced")
+    tracker = Tracker(self.input.copy())
+    tracker.trace = []
+    sort(self.algorithm, tracker, self.seed)
+    return array("i", tracker.trace)
+
+
+def prepare(algorithm: str, length: int, distribution: str, seed: int) -> Job:
+  if not is_algorithm(algorithm):
+    raise ValueError("unknown algorithm")
+  if not is_distribution(distribution):
+    raise ValueError("unknown distribution")
+  checked: Distribution = distribution
+  return Job(algorithm, seed, generate(length, checked, seed))

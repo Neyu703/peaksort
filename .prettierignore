@@ -1,0 +1,9 @@
+dist
+coverage
+pnpm-lock.yaml
+public/pyodide
+src/generated
+rust/target
+python/.venv
+.mypy_cache
+.pytest_cache

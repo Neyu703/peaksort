@@ -1,0 +1,369 @@
+//! The algorithms, written out by hand. `python/sortrace/sorts.py` mirrors them line by line:
+//! a change here needs the same change there, and `golden/golden.tsv` checks that it was made.
+
+use crate::data::Rng;
+use crate::tracker::{Observer, Tracker};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Algorithm {
+  Bubble,
+  Cocktail,
+  Insertion,
+  Selection,
+  Gnome,
+  Shell,
+  Comb,
+  Merge,
+  Quick,
+  Heap,
+  Counting,
+  Radix,
+  Bogo,
+  Builtin,
+}
+
+impl Algorithm {
+  pub const ALL: [Self; 14] = [
+    Self::Bubble,
+    Self::Cocktail,
+    Self::Insertion,
+    Self::Selection,
+    Self::Gnome,
+    Self::Shell,
+    Self::Comb,
+    Self::Merge,
+    Self::Quick,
+    Self::Heap,
+    Self::Counting,
+    Self::Radix,
+    Self::Bogo,
+    Self::Builtin,
+  ];
+
+  pub fn name(self) -> &'static str {
+    match self {
+      Self::Bubble => "bubble",
+      Self::Cocktail => "cocktail",
+      Self::Insertion => "insertion",
+      Self::Selection => "selection",
+      Self::Gnome => "gnome",
+      Self::Shell => "shell",
+      Self::Comb => "comb",
+      Self::Merge => "merge",
+      Self::Quick => "quick",
+      Self::Heap => "heap",
+      Self::Counting => "counting",
+      Self::Radix => "radix",
+      Self::Bogo => "bogo",
+      Self::Builtin => "builtin",
+    }
+  }
+
+  pub fn parse(name: &str) -> Option<Self> {
+    Self::ALL.into_iter().find(|kind| kind.name() == name)
+  }
+}
+
+/// Sorts through the tracker. `Builtin` bypasses it and is run by the engine instead.
+pub fn sort<O: Observer>(algorithm: Algorithm, t: &mut Tracker<'_, O>, seed: u32) {
+  match algorithm {
+    Algorithm::Bubble => bubble(t),
+    Algorithm::Cocktail => cocktail(t),
+    Algorithm::Insertion => gapped_insertion(t, 1),
+    Algorithm::Selection => selection(t),
+    Algorithm::Gnome => gnome(t),
+    Algorithm::Shell => shell(t),
+    Algorithm::Comb => comb(t),
+    Algorithm::Merge => {
+      let mut buffer = vec![0; t.len()];
+      merge(t, &mut buffer, 0, t.len());
+    }
+    Algorithm::Quick => quick(t, 0, t.len()),
+    Algorithm::Heap => heap(t),
+    Algorithm::Counting => counting(t),
+    Algorithm::Radix => radix(t),
+    Algorithm::Bogo => bogo(t, seed),
+    Algorithm::Builtin => {}
+  }
+}
+
+fn bubble<O: Observer>(t: &mut Tracker<'_, O>) {
+  for end in (1..t.len()).rev() {
+    let mut swapped = false;
+    for i in 0..end {
+      if t.less_at(i + 1, i) {
+        t.swap(i, i + 1);
+        swapped = true;
+      }
+    }
+    if !swapped {
+      break;
+    }
+  }
+}
+
+fn cocktail<O: Observer>(t: &mut Tracker<'_, O>) {
+  let mut low = 0;
+  let mut high = t.len().saturating_sub(1);
+  while low < high {
+    let mut last = low;
+    for i in low..high {
+      if t.less_at(i + 1, i) {
+        t.swap(i, i + 1);
+        last = i;
+      }
+    }
+    high = last;
+    if low >= high {
+      break;
+    }
+    last = high;
+    for i in (low..high).rev() {
+      if t.less_at(i + 1, i) {
+        t.swap(i, i + 1);
+        last = i + 1;
+      }
+    }
+    low = last;
+  }
+}
+
+fn gapped_insertion<O: Observer>(t: &mut Tracker<'_, O>, gap: usize) {
+  for i in gap..t.len() {
+    let key = t.get(i);
+    let mut j = i;
+    while j >= gap && t.less(key, t.get(j - gap), j, j - gap) {
+      t.write(j, t.get(j - gap));
+      j -= gap;
+    }
+    if j != i {
+      t.write(j, key);
+    }
+  }
+}
+
+fn selection<O: Observer>(t: &mut Tracker<'_, O>) {
+  for i in 0..t.len().saturating_sub(1) {
+    let mut smallest = i;
+    for j in i + 1..t.len() {
+      if t.less_at(j, smallest) {
+        smallest = j;
+      }
+    }
+    t.swap(i, smallest);
+  }
+}
+
+fn gnome<O: Observer>(t: &mut Tracker<'_, O>) {
+  let mut i = 1;
+  while i < t.len() {
+    if i > 0 && t.less_at(i, i - 1) {
+      t.swap(i, i - 1);
+      i -= 1;
+    } else {
+      i += 1;
+    }
+  }
+}
+
+fn shell<O: Observer>(t: &mut Tracker<'_, O>) {
+  let mut gap = 1;
+  while gap < t.len() / 3 {
+    gap = 3 * gap + 1;
+  }
+  while gap > 0 {
+    gapped_insertion(t, gap);
+    gap /= 3;
+  }
+}
+
+fn comb<O: Observer>(t: &mut Tracker<'_, O>) {
+  let mut gap = t.len();
+  let mut swapped = true;
+  while gap > 1 || swapped {
+    gap = (gap * 10 / 13).max(1);
+    swapped = false;
+    for i in 0..t.len().saturating_sub(gap) {
+      if t.less_at(i + gap, i) {
+        t.swap(i, i + gap);
+        swapped = true;
+      }
+    }
+  }
+}
+
+fn merge<O: Observer>(t: &mut Tracker<'_, O>, buffer: &mut [u32], low: usize, high: usize) {
+  if high - low < 2 {
+    return;
+  }
+  let middle = (low + high) / 2;
+  merge(t, buffer, low, middle);
+  merge(t, buffer, middle, high);
+  if !t.less_at(middle, middle - 1) {
+    return;
+  }
+  // Only the left half needs a copy: the write position never overtakes the right half.
+  for i in low..middle {
+    t.store(buffer, i, t.get(i), i);
+  }
+  let (mut left, mut right, mut target) = (low, middle, low);
+  while left < middle && right < high {
+    if t.less(t.get(right), buffer[left], right, left) {
+      t.write(target, t.get(right));
+      right += 1;
+    } else {
+      t.write(target, buffer[left]);
+      left += 1;
+    }
+    target += 1;
+  }
+  while left < middle {
+    t.write(target, buffer[left]);
+    left += 1;
+    target += 1;
+  }
+}
+
+/// Index of the median of three positions.
+fn median<O: Observer>(t: &mut Tracker<'_, O>, a: usize, b: usize, c: usize) -> usize {
+  if t.less_at(a, b) {
+    if t.less_at(b, c) {
+      b
+    } else if t.less_at(a, c) {
+      c
+    } else {
+      a
+    }
+  } else if t.less_at(a, c) {
+    a
+  } else if t.less_at(b, c) {
+    c
+  } else {
+    b
+  }
+}
+
+/// Three-way quicksort, so that many equal values do not make it quadratic.
+fn quick<O: Observer>(t: &mut Tracker<'_, O>, mut low: usize, mut high: usize) {
+  while high - low > 1 {
+    let middle = median(t, low, (low + high) / 2, high - 1);
+    let pivot = t.get(middle);
+    let (mut smaller, mut i, mut larger) = (low, low, high);
+    while i < larger {
+      let value = t.get(i);
+      if t.less(value, pivot, i, smaller) {
+        t.swap(smaller, i);
+        smaller += 1;
+        i += 1;
+      } else if t.less(pivot, value, i, larger - 1) {
+        larger -= 1;
+        t.swap(i, larger);
+      } else {
+        i += 1;
+      }
+    }
+    // Recurse into the smaller part only, which keeps the stack shallow.
+    if smaller - low < high - larger {
+      quick(t, low, smaller);
+      low = larger;
+    } else {
+      quick(t, larger, high);
+      high = smaller;
+    }
+  }
+}
+
+fn sift<O: Observer>(t: &mut Tracker<'_, O>, mut root: usize, end: usize) {
+  while 2 * root + 1 < end {
+    let mut child = 2 * root + 1;
+    if child + 1 < end && t.less_at(child, child + 1) {
+      child += 1;
+    }
+    if !t.less_at(root, child) {
+      return;
+    }
+    t.swap(root, child);
+    root = child;
+  }
+}
+
+fn heap<O: Observer>(t: &mut Tracker<'_, O>) {
+  for root in (0..t.len() / 2).rev() {
+    sift(t, root, t.len());
+  }
+  for end in (1..t.len()).rev() {
+    t.swap(0, end);
+    sift(t, 0, end);
+  }
+}
+
+fn largest<O: Observer>(t: &mut Tracker<'_, O>) -> u32 {
+  let mut best = 0;
+  for i in 1..t.len() {
+    if t.less_at(best, i) {
+      best = i;
+    }
+  }
+  if t.is_empty() { 0 } else { t.get(best) }
+}
+
+fn counting<O: Observer>(t: &mut Tracker<'_, O>) {
+  let mut counts = vec![0_u32; largest(t) as usize + 1];
+  for i in 0..t.len() {
+    counts[t.get(i) as usize] += 1;
+  }
+  let mut target = 0;
+  for (value, &count) in counts.iter().enumerate() {
+    for _ in 0..count {
+      t.write(target, value as u32);
+      target += 1;
+    }
+  }
+}
+
+fn radix<O: Observer>(t: &mut Tracker<'_, O>) {
+  let top = largest(t);
+  let mut buffer = vec![0; t.len()];
+  let mut shift = 0;
+  while shift < 32 && top >> shift > 0 {
+    let mut starts = [0_usize; 256];
+    for i in 0..t.len() {
+      starts[(t.get(i) >> shift) as usize & 255] += 1;
+    }
+    let mut total = 0;
+    for start in &mut starts {
+      let count = *start;
+      *start = total;
+      total += count;
+    }
+    for i in 0..t.len() {
+      let value = t.get(i);
+      let digit = (value >> shift) as usize & 255;
+      t.store(&mut buffer, starts[digit], value, i);
+      starts[digit] += 1;
+    }
+    for (i, &value) in buffer.iter().enumerate() {
+      t.write(i, value);
+    }
+    shift += 8;
+  }
+}
+
+fn sorted<O: Observer>(t: &mut Tracker<'_, O>) -> bool {
+  for i in 1..t.len() {
+    if t.less_at(i, i - 1) {
+      return false;
+    }
+  }
+  true
+}
+
+/// Shuffles until sorted. Seeded, so that both sides need the same number of attempts.
+fn bogo<O: Observer>(t: &mut Tracker<'_, O>, seed: u32) {
+  let mut rng = Rng::new(seed ^ 0x5eed_b060);
+  while !sorted(t) {
+    for i in (1..t.len()).rev() {
+      t.swap(i, rng.below(i + 1));
+    }
+  }
+}

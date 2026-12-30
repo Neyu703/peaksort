@@ -1,0 +1,12 @@
+node_modules/
+dist/
+rust/target/
+src/generated/
+public/pyodide/
+coverage/
+__pycache__/
+.venv/
+.coverage
+*.tsbuildinfo
+.mypy_cache/
+.pytest_cache/

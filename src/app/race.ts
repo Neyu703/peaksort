@@ -1,0 +1,113 @@
+import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
+import type { Side } from '../core/types'
+import type { Done, Progress } from '../worker/protocol'
+
+export type Status = 'loading' | 'preparing' | 'ready' | 'running' | 'done' | 'failed'
+
+export interface Lane {
+  status: Status
+  runtime: string
+  error: string
+  comparisons: number | null
+  writes: number | null
+  elapsed: number | null
+  runs: number
+  /** Length of the recorded trace in step mode. */
+  steps: number
+}
+
+export interface Race {
+  lanes: Record<Side, Lane>
+  /** A run was asked for and at least one side has not finished it. */
+  active: boolean
+  position: number
+  playing: boolean
+}
+
+const lane: Lane = {
+  status: 'loading',
+  runtime: '',
+  error: '',
+  comparisons: null,
+  writes: null,
+  elapsed: null,
+  runs: 1,
+  steps: 0,
+}
+
+export const initialRace: Race = { lanes: { rust: lane, python: lane }, active: false, position: 0, playing: false }
+
+function reset(target: Lane): void {
+  Object.assign(target, { error: '', comparisons: null, writes: null, elapsed: null, runs: 1, steps: 0 })
+}
+
+export const raceSlice = createSlice({
+  name: 'race',
+  initialState: initialRace,
+  reducers: {
+    loading(state, { payload }: PayloadAction<Side>) {
+      reset(state.lanes[payload])
+      state.lanes[payload].status = 'loading'
+    },
+    loaded(state, { payload }: PayloadAction<{ side: Side; runtime: string }>) {
+      state.lanes[payload.side].runtime = payload.runtime
+    },
+    preparing(state, { payload }: PayloadAction<Side>) {
+      reset(state.lanes[payload])
+      state.lanes[payload].status = 'preparing'
+    },
+    prepared(state, { payload }: PayloadAction<{ side: Side; steps: number }>) {
+      const target = state.lanes[payload.side]
+      target.status = 'ready'
+      target.steps = payload.steps
+      if (payload.steps) Object.assign(target, { comparisons: 0, writes: 0 })
+    },
+    started(state) {
+      state.active = true
+    },
+    running(state, { payload }: PayloadAction<Side>) {
+      const target = state.lanes[payload]
+      reset(target)
+      Object.assign(target, { status: 'running', comparisons: 0, writes: 0, elapsed: 0 })
+    },
+    progressed(state, { payload }: PayloadAction<{ side: Side } & Omit<Progress, 'columns'>>) {
+      const { side, ...progress } = payload
+      Object.assign(state.lanes[side], progress)
+    },
+    finished(state, { payload }: PayloadAction<{ side: Side } & Done>) {
+      const { side, sorted, ...done } = payload
+      Object.assign(state.lanes[side], done, {
+        status: sorted ? 'done' : 'failed',
+        error: sorted ? '' : 'The result is not sorted.',
+      })
+    },
+    failed(state, { payload }: PayloadAction<{ side: Side; message: string }>) {
+      state.lanes[payload.side].status = 'failed'
+      state.lanes[payload.side].error = payload.message
+    },
+    stopped(state) {
+      state.active = false
+      state.playing = false
+    },
+    played(state, { payload }: PayloadAction<boolean>) {
+      state.playing = payload
+    },
+    moved(
+      state,
+      {
+        payload,
+      }: PayloadAction<{ position: number; counts: Partial<Record<Side, { comparisons: number; writes: number }>> }>,
+    ) {
+      state.position = payload.position
+      for (const side of ['rust', 'python'] as const) {
+        const counts = payload.counts[side]
+        if (counts) Object.assign(state.lanes[side], counts)
+      }
+    },
+  },
+})
+
+/** Steps until the longer trace ends. */
+export function totalSteps(race: Race): number {
+  return Math.max(race.lanes.rust.steps, race.lanes.python.steps)
+}

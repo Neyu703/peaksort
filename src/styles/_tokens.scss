@@ -1,0 +1,26 @@
+:root {
+  --bg: #111214;
+  --surface: #1b1d21;
+  --surface-hover: #24272c;
+  --surface-pressed: #2d3137;
+  --line: #5c626c;
+  --label: #f2efe8;
+  --label-secondary: #aaa69d;
+  --rust: #ff7d47;
+  --python: #62b0ff;
+  --compare: #ffffff;
+  --write: #ffd84d;
+  --danger: #ff9b8f;
+  --focus: #ffd84d;
+  --radius: 6px;
+  color-scheme: dark;
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --bg: #000;
+    --line: #c9cdd3;
+    --label: #fff;
+    --label-secondary: #e4e0d7;
+  }
+}
