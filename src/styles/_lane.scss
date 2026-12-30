@@ -141,16 +141,12 @@ $display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
     gap: 8px;
   }
 
-  .lane__stats div {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    column-gap: 4px;
-  }
-
-  .lane__status dt {
-    position: absolute;
-    clip-path: inset(50%);
+  // Label above number in all three, so that no count can push one of them out of line.
+  .lane__stats {
+    dt,
+    dd {
+      line-height: 1.2;
+    }
   }
 }
 
