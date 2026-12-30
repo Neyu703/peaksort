@@ -5,7 +5,7 @@ import { MAX_SEED, settingsSlice, SPEEDS } from '../app/settings'
 import { useAppDispatch, useAppSelector } from '../app/store'
 import { ALGORITHMS, DISTRIBUTIONS, info, lengthsFor, MODES, supports } from '../core/catalogue'
 import { formatCount, formatLength } from '../core/format'
-import type { Algorithm, Distribution } from '../core/types'
+import type { Algorithm, Colouring, Distribution } from '../core/types'
 
 const GROUPS = ['Fast', 'Simple', 'No comparisons', 'Extra'] as const
 const { actions } = settingsSlice
@@ -55,7 +55,7 @@ function SeedField() {
   )
 }
 
-function Transport() {
+export function Transport() {
   const dispatch = useAppDispatch()
   const mode = useAppSelector((state) => state.settings.mode)
   const speed = useAppSelector((state) => state.settings.speed)
@@ -88,7 +88,7 @@ function Transport() {
           <select value={speed} onChange={(event) => dispatch(actions.speedChosen(Number(event.target.value)))}>
             {SPEEDS.map((value) => (
               <option key={value} value={value}>
-                {formatCount(value)}
+                {value ? formatCount(value) : 'All in 8 s'}
               </option>
             ))}
           </select>
@@ -122,7 +122,9 @@ function Transport() {
 
 export function Controls() {
   const dispatch = useAppDispatch()
-  const { algorithm, length, distribution, mode } = useAppSelector((state) => state.settings)
+  const { algorithm, length, distribution, mode, descending, colouring, volume } = useAppSelector(
+    (state) => state.settings,
+  )
   const active = useAppSelector((state) => state.race.active)
   const lengths = lengthsFor(algorithm, mode)
 
@@ -198,14 +200,47 @@ export function Controls() {
           />
         </div>
         <SeedField />
+        <div className="field">
+          <label htmlFor="order">Order</label>
+          <select
+            id="order"
+            value={descending ? 'down' : 'up'}
+            disabled={active}
+            onChange={(event) => dispatch(actions.orderChosen(event.target.value === 'down'))}
+          >
+            <option value="up">Ascending</option>
+            <option value="down">Descending</option>
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="colouring">Colours</label>
+          <select
+            id="colouring"
+            value={colouring}
+            onChange={(event) => dispatch(actions.colouringChosen(event.target.value as Colouring))}
+          >
+            <option value="rainbow">Rainbow</option>
+            <option value="calm">One per side</option>
+          </select>
+        </div>
+        <div className="field field--wide">
+          <label htmlFor="volume">Volume</label>
+          <input
+            id="volume"
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={volume}
+            onChange={(event) => dispatch(actions.volumeChosen(Number(event.target.value)))}
+          />
+        </div>
       </div>
 
       <p id="algorithm-note" className="controls__note">
         {info(algorithm).note}
         {active && ' Stop the run to change the settings.'}
       </p>
-
-      <Transport />
     </div>
   )
 }

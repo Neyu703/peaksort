@@ -3,7 +3,7 @@ import type { Status } from '../app/race'
 import { useAppDispatch, useAppSelector } from '../app/store'
 import { formatCount, formatTime } from '../core/format'
 import type { Side } from '../core/types'
-import { Bars } from './Bars'
+import { Stage } from './Stage'
 
 const NAMES: Record<Side, string> = { rust: 'Rust', python: 'Python' }
 
@@ -66,7 +66,7 @@ export function Lane({ side }: { side: Side }) {
       </header>
 
       <div className="lane__stage">
-        <Bars side={side} label={`${name} array as bars. ${status}.`} />
+        <Stage side={side} label={`${name} array. ${status}.`} finished={status === 'Sorted'} />
         {busy && (
           <div className="lane__overlay">
             <p>

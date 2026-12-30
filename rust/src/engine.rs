@@ -4,10 +4,10 @@ use crate::sorts::{Algorithm, sort};
 use crate::tracker::{Observer, Silent, Tracker};
 
 /// Step mode records every operation, which only fits small inputs.
-pub const TRACE_LIMIT: usize = 256;
+pub const TRACE_LIMIT: usize = 1024;
 
 /// Width of a snapshot: more columns than a phone or a laptop lane can show are wasted.
-pub const COLUMNS: usize = 600;
+pub const COLUMNS: usize = 4096;
 
 /// The browser's side of a run: it owns the clock and shows the snapshots.
 pub trait Host {
@@ -29,7 +29,7 @@ impl<H: Host> Observer for Snapshots<'_, H> {
   }
 }
 
-/// Minimum and maximum of each of at most `COLUMNS` equal slices, flattened.
+/// Smallest, largest and a sample value of each of at most `COLUMNS` equal slices, flattened.
 pub fn columns(values: &[u32]) -> Vec<u32> {
   let count = values.len().min(COLUMNS);
   (0..count)
@@ -38,7 +38,7 @@ pub fn columns(values: &[u32]) -> Vec<u32> {
       let (low, high) = slice.iter().fold((u32::MAX, 0), |(low, high), &value| {
         (low.min(value), high.max(value))
       });
-      [low, high]
+      [low, high, slice[slice.len() / 2]]
     })
     .collect()
 }
@@ -53,25 +53,37 @@ pub struct Outcome {
   pub sorted: bool,
 }
 
+/// What to sort and how.
+#[derive(Clone, Copy, Debug)]
+pub struct Task {
+  pub algorithm: Algorithm,
+  pub seed: u32,
+  pub descending: bool,
+}
+
 /// Sorts fresh copies of `input` until at least `budget` milliseconds have passed, at least once.
-pub fn run<H: Host>(
-  algorithm: Algorithm,
-  input: &[u32],
-  seed: u32,
-  budget: f64,
-  host: &mut H,
-) -> Outcome {
+pub fn run<H: Host>(task: Task, input: &[u32], budget: f64, host: &mut H) -> Outcome {
+  let Task {
+    algorithm,
+    seed,
+    descending,
+  } = task;
   let mut values = input.to_vec();
   let mut runs = 0;
   host.start();
   let (counts, elapsed) = loop {
     values.copy_from_slice(input);
     let counts = if algorithm == Algorithm::Builtin {
-      values.sort_unstable();
+      if descending {
+        values.sort_unstable_by(|x, y| y.cmp(x));
+      } else {
+        values.sort_unstable();
+      }
       None
     } else {
       let mut observer = Snapshots(host);
       let mut tracker = Tracker::new(&mut values, &mut observer);
+      tracker.descending = descending;
       sort(algorithm, &mut tracker, seed);
       Some((tracker.comparisons, tracker.writes))
     };
@@ -87,19 +99,20 @@ pub fn run<H: Host>(
     counts,
     elapsed: elapsed / f64::from(runs),
     runs,
-    sorted: values.is_sorted(),
+    sorted: values.is_sorted_by(|x, y| if descending { x >= y } else { x <= y }),
   }
 }
 
-/// Every operation of one run as triples, or `None` if the input is too large or untraceable.
-pub fn trace(algorithm: Algorithm, input: &[u32], seed: u32) -> Option<Vec<i32>> {
-  if input.len() > TRACE_LIMIT || algorithm == Algorithm::Builtin {
+/// Every operation of one run as events, or `None` if the input is too large or untraceable.
+pub fn trace(task: Task, input: &[u32]) -> Option<Vec<i32>> {
+  if input.len() > TRACE_LIMIT || task.algorithm == Algorithm::Builtin {
     return None;
   }
   let mut values = input.to_vec();
   let mut observer = Silent;
   let mut tracker = Tracker::new(&mut values, &mut observer);
+  tracker.descending = task.descending;
   tracker.trace = Some(Vec::new());
-  sort(algorithm, &mut tracker, seed);
+  sort(task.algorithm, &mut tracker, task.seed);
   tracker.trace
 }

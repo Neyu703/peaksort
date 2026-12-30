@@ -4,6 +4,11 @@ import { defaultSettings, type Settings } from '../src/app/settings'
 import type { Side } from '../src/core/types'
 import type { FromWorker, ToWorker } from '../src/worker/protocol'
 
+/** Events as `[kind, a, b]`, with line and values left at 0. */
+export function events(...list: [number, number, number][]): Int32Array {
+  return new Int32Array(list.flatMap(([kind, a, b]) => [kind, 0, a, b, 0, 0]))
+}
+
 export interface FakeWorker {
   sent: ToWorker[]
   closed: boolean
@@ -38,7 +43,7 @@ export function setUp(settings: Partial<Settings> = {}) {
       columns: new Uint32Array([1, 1, 2, 2]),
       // A comparison, two writes and a scratch write.
       trace: trace
-        ? { values: new Uint32Array([2, 1]), events: new Int32Array([0, 0, 1, 1, 0, 1, 1, 1, 2, 2, 1, 0]) }
+        ? { values: new Uint32Array([2, 1]), events: events([0, 0, 1], [1, 0, 1], [1, 1, 2], [2, 1, 0]) }
         : null,
     })
   }
@@ -47,5 +52,5 @@ export function setUp(settings: Partial<Settings> = {}) {
   }
   const lanes = () => store.getState().race.lanes
 
-  return { store, controller, workers, worker, last, job, ready, prepared, done, lanes }
+  return { services, store, controller, workers, worker, last, job, ready, prepared, done, lanes }
 }

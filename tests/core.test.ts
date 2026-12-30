@@ -7,7 +7,7 @@ describe('catalogue', () => {
   it('limits sizes by algorithm and mode', () => {
     expect(lengthsFor('quick', 'race').at(-1)).toBe(1_000_000)
     expect(lengthsFor('bubble', 'race').at(-1)).toBe(10_000)
-    expect(lengthsFor('quick', 'step').at(-1)).toBe(256)
+    expect(lengthsFor('quick', 'step').at(-1)).toBe(1024)
     expect(lengthsFor('bogo', 'race')).toEqual([8])
     expect(lengthsFor('quick', 'race')[0]).toBe(16)
     expect(fitLength(1_000_000, 'bubble', 'race')).toBe(10_000)

@@ -1,6 +1,6 @@
 import { SIDES, type Config, type Side } from '../core/types'
 import type { FromWorker, ToWorker, Trace } from '../worker/protocol'
-import { asColumns, clearFrame, showFrame } from './frames'
+import { asColumns, clearFrame, showFrame, trailFrame } from './frames'
 import { createReplay, type Replay } from './replay'
 import { raceSlice, totalSteps } from './race'
 import type { Settings } from './settings'
@@ -8,6 +8,7 @@ import type { AppStore } from './store'
 
 /** Measure mode repeats a run until this much sorting time has passed. */
 export const MEASURE_MS = 500
+export const SHOW_SECONDS = 8
 
 export interface Link {
   send: (message: ToWorker) => void
@@ -63,8 +64,8 @@ export function createController(store: AppStore, connect: Connect, base: string
   }
 
   function config(): Config {
-    const { algorithm, length, distribution, seed } = settings
-    return { algorithm, length, distribution, seed }
+    const { algorithm, length, distribution, seed, descending } = settings
+    return { algorithm, length, distribution, seed, descending }
   }
 
   function prepare(side: Side, channel: Channel): void {
@@ -111,7 +112,8 @@ export function createController(store: AppStore, connect: Connect, base: string
   }
 
   function show(side: Side, replay: Replay): void {
-    showFrame(side, asColumns(replay.values), replay.values.length, replay.marks)
+    const { values, marks, sorted, last } = replay
+    showFrame(side, asColumns(values), values.length, { marks: { ...marks }, sorted, last })
   }
 
   function move(position: number): void {
@@ -169,7 +171,7 @@ export function createController(store: AppStore, connect: Connect, base: string
       prepared(side, channel, message.columns, message.trace)
     } else if (message.type === 'frame') {
       const { columns, comparisons, writes, elapsed } = message
-      showFrame(side, columns, settings.length)
+      trailFrame(side, columns, settings.length)
       store.dispatch(actions.progressed({ side, comparisons, writes, elapsed }))
     } else {
       const { comparisons, writes, elapsed, runs, sorted } = message
@@ -195,7 +197,7 @@ export function createController(store: AppStore, connect: Connect, base: string
       store.subscribe(() => {
         const next = store.getState().settings
         if (next === settings) return
-        const fresh = (['algorithm', 'length', 'distribution', 'seed', 'mode'] as const).some(
+        const fresh = (['algorithm', 'length', 'distribution', 'seed', 'descending', 'mode'] as const).some(
           (key) => next[key] !== settings[key],
         )
         settings = next
@@ -246,7 +248,9 @@ export function createController(store: AppStore, connect: Connect, base: string
     tick(milliseconds) {
       const { race } = store.getState()
       if (!race.playing) return
-      due += (settings.speed * milliseconds) / 1000
+      // Speed 0 means: fit the whole run into the same few seconds.
+      const speed = settings.speed || totalSteps(race) / SHOW_SECONDS
+      due += (speed * milliseconds) / 1000
       if (Math.floor(due) > race.position) move(due)
       if (store.getState().race.position >= totalSteps(store.getState().race)) store.dispatch(actions.played(false))
     },

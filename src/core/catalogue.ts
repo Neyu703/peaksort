@@ -115,10 +115,10 @@ export const MODES: readonly { id: Mode; label: string; note: string }[] = [
 ]
 
 const LENGTHS = [
-  8, 16, 32, 64, 128, 256, 500, 1000, 2000, 5000, 10_000, 20_000, 50_000, 100_000, 200_000, 500_000, 1_000_000,
+  8, 16, 32, 64, 128, 256, 500, 1024, 2000, 5000, 10_000, 20_000, 50_000, 100_000, 200_000, 500_000, 1_000_000,
 ]
 
-export const TRACE_LIMIT = 256
+export const TRACE_LIMIT = 1024
 
 export function info(algorithm: Algorithm): AlgorithmInfo {
   const found = ALGORITHMS.find((entry) => entry.id === algorithm)

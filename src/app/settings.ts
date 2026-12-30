@@ -1,14 +1,22 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
 import { fitLength, supports } from '../core/catalogue'
-import type { Algorithm, Config, Distribution, Mode } from '../core/types'
+import type { Algorithm, Colouring, Config, Distribution, Mode, View } from '../core/types'
 
 export interface Settings extends Config {
   mode: Mode
-  /** Steps per second in step mode. */
+  /** Steps per second in step mode, 0 for "the whole run in a few seconds". */
   speed: number
+  view: View
+  colouring: Colouring
+  sound: boolean
+  /** 0 to 1. */
+  volume: number
 }
 
-export const SPEEDS = [2, 10, 30, 100, 300, 1000, 3000]
+export const SPEEDS = [0, 2, 10, 30, 100, 300, 1000, 3000, 10_000, 30_000]
+
+/** What is remembered between visits: how things look and sound, not what is being sorted. */
+export const REMEMBERED = ['view', 'colouring', 'sound', 'volume'] as const
 
 export const MAX_SEED = 999_999_999
 
@@ -17,8 +25,13 @@ export const defaultSettings: Settings = {
   length: 100_000,
   distribution: 'random',
   seed: 2048,
+  descending: false,
   mode: 'race',
-  speed: 30,
+  speed: 0,
+  view: 'dots',
+  colouring: 'rainbow',
+  sound: true,
+  volume: 0.4,
 }
 
 export const settingsSlice = createSlice({
@@ -46,6 +59,21 @@ export const settingsSlice = createSlice({
     },
     speedChosen(state, { payload }: PayloadAction<number>) {
       state.speed = payload
+    },
+    orderChosen(state, { payload }: PayloadAction<boolean>) {
+      state.descending = payload
+    },
+    viewChosen(state, { payload }: PayloadAction<View>) {
+      state.view = payload
+    },
+    colouringChosen(state, { payload }: PayloadAction<Colouring>) {
+      state.colouring = payload
+    },
+    soundToggled(state) {
+      state.sound = !state.sound
+    },
+    volumeChosen(state, { payload }: PayloadAction<number>) {
+      state.volume = Math.max(0, Math.min(1, payload))
     },
   },
 })

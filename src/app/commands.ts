@@ -3,19 +3,22 @@ import type { Services } from './store'
 
 type Command = (dispatch: unknown, getState: unknown, services: Services) => void
 
-function command(run: (controller: Controller) => void): Command {
+function command(run: (controller: Controller) => void, sounding = false): Command {
   return (_dispatch, _getState, services) => {
+    // Browsers only let sound start from a tap or key press: this is the one.
+    if (sounding) services.synth?.unlock()
     if (services.controller) run(services.controller)
   }
 }
 
 export const commands = {
-  start: () => command((c) => c.start()),
+  start: () => command((c) => c.start(), true),
   stop: () => command((c) => c.stop()),
   retry: (side: Parameters<Controller['retry']>[0]) => command((c) => c.retry(side)),
-  play: () => command((c) => c.play()),
+  play: () => command((c) => c.play(), true),
   pause: () => command((c) => c.pause()),
-  step: () => command((c) => c.step()),
+  step: () => command((c) => c.step(), true),
   restart: () => command((c) => c.restart()),
   tick: (milliseconds: number) => command((c) => c.tick(milliseconds)),
+  unlock: () => command(() => undefined, true),
 }

@@ -1,50 +1,122 @@
 import type { Trace } from '../worker/protocol'
 
+export const EVENT = 6
+export const Kind = { compare: 0, write: 1, scratch: 2, swap: 3, pivot: 4, range: 5, sorted: 6, select: 7 } as const
+
 export interface Marks {
   compare: [number, number] | null
+  swap: [number, number] | null
   write: number | null
+  pivot: number | null
+  select: number | null
+  /** The part being worked on, end excluded. */
+  range: [number, number] | null
+}
+
+export const NO_MARKS: Marks = { compare: null, swap: null, write: null, pivot: null, select: null, range: null }
+
+/** The last counted operation, for the code view. */
+export interface Operation {
+  kind: number
+  line: number
+  a: number
+  b: number
+  x: number
+  y: number
 }
 
 export interface Replay {
   /** The array as it looks after `position` steps. */
   values: Uint32Array
+  /** 1 where a value has reached its final place. */
+  sorted: Uint8Array
   readonly steps: number
   readonly position: number
   readonly comparisons: number
   readonly writes: number
   readonly marks: Marks
+  readonly last: Operation | null
   /** Moves to a step, forwards or back to any earlier one. */
   seek: (position: number) => void
 }
 
-const COMPARE = 0
-const WRITE = 1
+export function countSteps(events: Int32Array): number {
+  let steps = 0
+  for (let at = 0; at < events.length; at += EVENT) if (events[at]! <= Kind.swap) steps += 1
+  return steps
+}
 
 export function createReplay(trace: Trace): Replay {
   const { events } = trace
-  const steps = events.length / 3
+  const steps = countSteps(events)
   const values = trace.values.slice()
+  const sorted = new Uint8Array(values.length)
+  let marks: Marks = { ...NO_MARKS }
+  let last: Operation | null = null
+  let at = 0
   let position = 0
   let comparisons = 0
   let writes = 0
-  let marks: Marks = { compare: null, write: null }
 
-  function apply(step: number): void {
-    const kind = events[step * 3]!
-    const index = events[step * 3 + 1]!
-    const other = events[step * 3 + 2]!
-    if (kind === COMPARE) {
-      comparisons += 1
-      marks = { compare: [index, other], write: null }
-      return
+  function rewind(): void {
+    values.set(trace.values)
+    sorted.fill(0)
+    marks = { ...NO_MARKS }
+    last = null
+    at = position = comparisons = writes = 0
+  }
+
+  /** Applies the next event and says whether it was a step. */
+  function apply(): boolean {
+    const [kind, line, a, b, x, y] = events.subarray(at, at + EVENT) as unknown as [
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+    ]
+    at += EVENT
+    switch (kind) {
+      case Kind.pivot:
+        marks.pivot = a
+        return false
+      case Kind.select:
+        marks.select = a
+        return false
+      case Kind.range:
+        marks.range = [a, b]
+        marks.pivot = null
+        return false
+      case Kind.sorted:
+        sorted.fill(1, a, b)
+        return false
     }
-    writes += 1
-    marks = { compare: null, write: index }
-    if (kind === WRITE) values[index] = other
+    marks.compare = marks.swap = marks.write = null
+    last = { kind, line, a, b, x, y }
+    if (kind === Kind.compare) {
+      comparisons += 1
+      marks.compare = [a, b]
+    } else if (kind === Kind.swap) {
+      writes += 2
+      const first = values[a]!
+      values[a] = values[b]!
+      values[b] = first
+      marks.swap = [a, b]
+      // The pivot is a value: its mark travels with it.
+      if (marks.pivot === a) marks.pivot = b
+      else if (marks.pivot === b) marks.pivot = a
+    } else {
+      writes += 1
+      marks.write = a
+      if (kind === Kind.write) values[a] = b
+    }
+    return true
   }
 
   return {
     values,
+    sorted,
     steps,
     get position() {
       return position
@@ -58,14 +130,21 @@ export function createReplay(trace: Trace): Replay {
     get marks() {
       return marks
     },
+    get last() {
+      return last
+    },
     seek(target) {
       const goal = Math.max(0, Math.min(steps, Math.floor(target)))
-      if (goal < position) {
-        values.set(trace.values)
-        position = comparisons = writes = 0
-        marks = { compare: null, write: null }
+      if (goal < position) rewind()
+      while (position < goal) if (apply()) position += 1
+      // At the end the closing marks count too, and nothing is being touched any more.
+      if (position === steps && at < events.length) {
+        while (at < events.length) apply()
       }
-      for (; position < goal; position += 1) apply(position)
+      if (position === steps) {
+        marks = { ...NO_MARKS }
+        sorted.fill(1)
+      }
     },
   }
 }

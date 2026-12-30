@@ -4,7 +4,7 @@ use js_sys::Float64Array;
 use wasm_bindgen::prelude::*;
 
 use crate::data::{Distribution, generate};
-use crate::engine::{Host, columns, run, trace};
+use crate::engine::{Host, Task, columns, run, trace};
 use crate::sorts::Algorithm;
 
 #[wasm_bindgen]
@@ -42,8 +42,7 @@ impl Host for &JsHost {
 /// One prepared input, so that the data exists before either side starts its clock.
 #[wasm_bindgen]
 pub struct Job {
-  algorithm: Algorithm,
-  seed: u32,
+  task: Task,
   input: Vec<u32>,
 }
 
@@ -55,13 +54,17 @@ impl Job {
     length: usize,
     distribution: &str,
     seed: u32,
+    descending: bool,
   ) -> Result<Job, JsError> {
     let algorithm = Algorithm::parse(algorithm).ok_or_else(|| JsError::new("unknown algorithm"))?;
     let distribution =
       Distribution::parse(distribution).ok_or_else(|| JsError::new("unknown distribution"))?;
     Ok(Job {
-      algorithm,
-      seed,
+      task: Task {
+        algorithm,
+        seed,
+        descending,
+      },
       input: generate(length, distribution, seed),
     })
   }
@@ -77,7 +80,7 @@ impl Job {
   /// `[comparisons, writes, elapsed, runs, sorted]`, with counts of -1 for the built-in sort.
   pub fn run(&self, host: &JsHost, budget: f64) -> Float64Array {
     let mut host = host;
-    let outcome = run(self.algorithm, &self.input, self.seed, budget, &mut host);
+    let outcome = run(self.task, &self.input, budget, &mut host);
     let (comparisons, writes) = outcome
       .counts
       .map_or((-1.0, -1.0), |(c, w)| (c as f64, w as f64));
@@ -94,7 +97,6 @@ impl Job {
   }
 
   pub fn trace(&self) -> Result<Vec<i32>, JsError> {
-    trace(self.algorithm, &self.input, self.seed)
-      .ok_or_else(|| JsError::new("this input cannot be traced"))
+    trace(self.task, &self.input).ok_or_else(|| JsError::new("this input cannot be traced"))
   }
 }

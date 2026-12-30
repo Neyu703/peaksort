@@ -9,7 +9,8 @@ Rust on top, Python below, each on its own copy.
 
 - **Race**: both run at full speed, with a picture about 30 times a second.
 - **Measure**: no animation. Each side repeats the sort for half a second and shows the average.
-- **Step**: up to 256 values, the same number of steps per second on both sides.
+- **Step**: up to 1,024 values, the same number of steps per second on both sides.
+- Four views (circle, bars, wheel, picture), rainbow colours by value, sound, ascending or descending.
 - Pick one of 14 algorithms, up to a million values, four kinds of data and a seed.
 
 Keyboard: <kbd>Space</kbd> starts and stops, and in step mode <kbd>.</kbd> steps and <kbd>R</kbd> restarts.

@@ -71,9 +71,10 @@ body {
 
   &__lanes {
     display: grid;
-    // Lanes share what is left; on small phones they keep this height and the page scrolls.
-    grid-template-rows: repeat(2, minmax(168px, 1fr));
-    flex: 1;
+    // The two lanes fill the first screen together with the start button; the settings follow below.
+    grid-template-rows: repeat(2, minmax(180px, 1fr));
+    height: calc(100svh - 272px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    min-height: 376px;
     gap: 16px;
   }
 
@@ -103,7 +104,7 @@ body {
   .app {
     display: grid;
     grid-template-columns: minmax(0, 1fr) clamp(280px, 30vw, 400px);
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
     height: 100svh;
     min-height: 0;
 
@@ -111,8 +112,22 @@ body {
       grid-column: 1 / -1;
     }
 
+    .toolbar {
+      grid-column: 2;
+      grid-row: 2;
+    }
+
     &__lanes {
+      grid-column: 1;
+      grid-row: 2 / -1;
       grid-template-rows: repeat(2, minmax(0, 1fr));
+      height: auto;
+      min-height: 0;
+    }
+
+    &__panel {
+      grid-column: 2;
+      grid-row: 3;
     }
 
     &__panel {
@@ -167,35 +182,14 @@ body {
   .app {
     gap: 8px;
 
-    &__head p,
-    .controls__note {
+    &__head {
       display: none;
     }
 
-    &__head h1 {
-      font-size: 1.25rem;
-    }
-
     &__lanes {
-      grid-template-rows: repeat(2, minmax(124px, 1fr));
+      height: calc(100svh - 196px);
+      min-height: 320px;
       gap: 8px;
-    }
-
-    &__panel,
-    .controls {
-      gap: 6px;
-    }
-
-    .fields {
-      gap: 4px 8px;
-    }
-
-    .field {
-      gap: 0;
-    }
-
-    .button--primary {
-      min-height: 48px;
     }
   }
 

@@ -5,8 +5,9 @@ use std::fmt::Write;
 use std::fs;
 
 use peaksort::data::{Distribution, generate};
-use peaksort::engine::{Host, run, trace};
+use peaksort::engine::{Host, Task, run, trace};
 use peaksort::sorts::Algorithm;
+use peaksort::tracker::EVENT;
 
 const PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../golden/golden.tsv");
 
@@ -42,26 +43,47 @@ fn sizes(algorithm: Algorithm) -> &'static [usize] {
 
 fn table() -> String {
   let mut table = String::from(
-    "algorithm\tdistribution\tlength\tseed\tdata\tcomparisons\twrites\ttraced\ttrace\n",
+    "algorithm\tdistribution\tlength\tseed\tdescending\tdata\tcomparisons\twrites\ttraced\ttrace\n",
   );
   for algorithm in Algorithm::ALL {
     for distribution in Distribution::ALL {
       for &length in sizes(algorithm) {
-        for seed in [1, 4_000_000_000] {
+        // Descending order is the same code with the comparison turned round: one seed is enough.
+        for (seed, descending) in [(1, false), (4_000_000_000, false), (1, true)] {
           let input = generate(length, distribution, seed);
-          let outcome = run(algorithm, &input, seed, 0.0, &mut Quiet);
+          let task = Task {
+            algorithm,
+            seed,
+            descending,
+          };
+          let outcome = run(task, &input, 0.0, &mut Quiet);
           assert!(outcome.sorted, "{algorithm:?} {distribution:?} {length}");
           let (comparisons, writes) = outcome
             .counts
             .map_or((-1, -1), |(c, w)| (c as i64, w as i64));
-          let events = trace(algorithm, &input, seed);
-          let traced = events.as_ref().map_or(-1, |events| events.len() as i64 / 3);
-          let trace = digest(events.unwrap_or_default().into_iter().map(|v| v as u32));
+          // Long traces take minutes to check in Python and prove nothing more than short ones.
+          let events = if length <= 200 {
+            trace(task, &input)
+          } else {
+            None
+          };
+          let traced = events
+            .as_ref()
+            .map_or(-1, |events| (events.len() / EVENT) as i64);
+          // The line numbers differ between the languages: left out of the digest.
+          let digested = digest(
+            events
+              .unwrap_or_default()
+              .chunks(EVENT)
+              .flat_map(|event| [event[0], event[2], event[3], event[4], event[5]])
+              .map(|v| v as u32),
+          );
           writeln!(
             table,
-            "{}\t{}\t{length}\t{seed}\t{:016x}\t{comparisons}\t{writes}\t{traced}\t{trace:016x}",
+            "{}\t{}\t{length}\t{seed}\t{}\t{:016x}\t{comparisons}\t{writes}\t{traced}\t{digested:016x}",
             algorithm.name(),
             distribution.name(),
+            u8::from(descending),
             digest(input.iter().copied()),
           )
           .expect("writing to a string");

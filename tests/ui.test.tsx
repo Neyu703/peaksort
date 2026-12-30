@@ -1,19 +1,40 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { showFrame } from '../src/app/frames'
+import { asColumns, clearFrame, showFrame, trailFrame } from '../src/app/frames'
+import { NO_MARKS } from '../src/app/replay'
 import { raceSlice } from '../src/app/race'
 import { settingsSlice } from '../src/app/settings'
 import { App } from '../src/ui/App'
-import { drawFrame, type Surface } from '../src/ui/draw'
 import { setUp } from './fakes'
 
-const context = { clearRect: vi.fn(), fillRect: vi.fn(), fillStyle: '', globalAlpha: 1 }
+const context = {
+  clearRect: vi.fn(),
+  fillRect: vi.fn(),
+  beginPath: vi.fn(),
+  arc: vi.fn(),
+  fill: vi.fn(),
+  stroke: vi.fn(),
+  fillStyle: '',
+  strokeStyle: '',
+  lineWidth: 1,
+  globalAlpha: 1,
+}
 let frames: FrameRequestCallback[] = []
+let still = false
 let resizes: (() => void)[] = []
 
 beforeEach(() => {
   frames = []
+  still = false
+  vi.stubGlobal('matchMedia', () => ({
+    get matches() {
+      return still
+    },
+  }))
+  vi.stubGlobal('devicePixelRatio', 1)
+  context.fillRect.mockClear()
+  context.arc.mockClear()
   resizes = []
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(100)
   vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(100)
@@ -160,7 +181,7 @@ describe('app', () => {
     const settings = () => app.store.getState().settings
     fireEvent.change(screen.getByLabelText('Algorithm'), { target: { value: 'merge' } })
     fireEvent.change(screen.getByLabelText('Data'), { target: { value: 'reversed' } })
-    fireEvent.change(screen.getByRole('slider'), { target: { value: '0' } })
+    fireEvent.change(screen.getByRole('slider', { name: /^Values/ }), { target: { value: '0' } })
     expect(settings()).toMatchObject({ algorithm: 'merge', distribution: 'reversed', length: 16 })
     const seed = screen.getByLabelText<HTMLInputElement>('Seed')
     fireEvent.change(seed, { target: { value: '12a3' } })
@@ -228,68 +249,99 @@ describe('app', () => {
     expect(active()).toBe(false)
   })
 
-  it('draws what the frames say, also after a resize', () => {
-    start()
+  it('draws what the frames say in every view, and again after a resize', () => {
+    const app = start()
     paint()
-    context.fillRect.mockClear()
     act(() => {
-      showFrame('rust', new Uint32Array([1, 2]), 2)
-      showFrame('rust', new Uint32Array([1, 2]), 2)
+      showFrame('rust', asColumns(new Uint32Array([2, 1])), 2)
+      showFrame('rust', asColumns(new Uint32Array([2, 1])), 2)
     })
     paint()
-    expect(context.fillRect).toHaveBeenCalledTimes(2)
+    expect(context.arc.mock.calls.length).toBeGreaterThanOrEqual(2)
+    context.arc.mockClear()
     act(() => resizes.forEach((resize) => resize()))
-    expect(context.fillRect.mock.calls.length).toBeGreaterThanOrEqual(4)
+    expect(context.arc.mock.calls.length).toBeGreaterThanOrEqual(2)
+    for (const name of ['Bars', 'Wheel', 'Picture', 'Circle']) {
+      fireEvent.click(screen.getByRole('radio', { name }))
+      paint()
+    }
+    expect(app.store.getState().settings.view).toBe('dots')
+    expect(context.fillRect).toHaveBeenCalled()
+  })
+
+  it('animates a swap and a trail until both are over', () => {
+    start({ view: 'bars', colouring: 'calm' })
+    paint()
+    const columns = asColumns(new Uint32Array([2, 1]))
+    const marks = { ...NO_MARKS, swap: [0, 1] as [number, number] }
+    act(() => showFrame('rust', columns, 2, { marks }))
+    act(() => frames.splice(0).forEach((frame) => frame(1000)))
+    expect(frames.length).toBeGreaterThan(0)
+    act(() => frames.splice(0).forEach((frame) => frame(2000)))
+    expect(frames).toHaveLength(0)
+    act(() => trailFrame('rust', asColumns(new Uint32Array([1, 2])), 2))
+    act(() => frames.splice(0).forEach((frame) => frame(3000)))
+    expect(frames.length).toBeGreaterThan(0)
+    act(() => frames.splice(0).forEach((frame) => frame(4000)))
+    expect(frames).toHaveLength(0)
+    still = true
+    act(() => showFrame('rust', columns, 2, { marks }))
+    act(() => frames.splice(0).forEach((frame) => frame(5000)))
+    expect(frames).toHaveLength(0)
+  })
+
+  it('sends a wave over a finished side, unless motion is reduced', () => {
+    const app = start()
+    act(() => showFrame('rust', asColumns(new Uint32Array([1, 2])), 2))
+    paint()
+    const finish = () =>
+      act(() => {
+        app.store.dispatch(
+          raceSlice.actions.finished({ side: 'rust', comparisons: 1, writes: 1, elapsed: 9, runs: 1, sorted: true }),
+        )
+      })
+    finish()
+    act(() => frames.splice(0).forEach((frame) => frame(performance.now() + 500)))
+    expect(frames.length).toBeGreaterThan(0)
+    act(() => frames.splice(0).forEach((frame) => frame(performance.now() + 5000)))
+    expect(frames).toHaveLength(0)
+  })
+
+  it('switches sound and volume, colours and order', () => {
+    const unlock = vi.fn()
+    const app = start()
+    app.services.synth = { unlock, close: vi.fn() }
+    const settings = () => app.store.getState().settings
+    fireEvent.click(button('Sound'))
+    expect(settings().sound).toBe(false)
+    expect(button('Sound').getAttribute('aria-pressed')).toBe('false')
+    expect(unlock).toHaveBeenCalled()
+    fireEvent.change(screen.getByLabelText('Volume'), { target: { value: '0.8' } })
+    fireEvent.change(screen.getByLabelText('Colours'), { target: { value: 'calm' } })
+    fireEvent.change(screen.getByLabelText('Order'), { target: { value: 'down' } })
+    expect(settings()).toMatchObject({ volume: 0.8, colouring: 'calm', descending: true })
+  })
+
+  it('explains the marks of the view and mode', () => {
+    const app = start({ mode: 'step' })
+    expect(screen.getByText('White: touched')).toBeTruthy()
+    fireEvent.click(screen.getByRole('radio', { name: 'Bars' }))
+    expect(screen.getByText('Swapped')).toBeTruthy()
+    act(() => void app.store.dispatch(settingsSlice.actions.modeChosen('race')))
+    expect(screen.getByText('Glow: changed just now')).toBeTruthy()
+  })
+
+  it('draws an empty lane', () => {
+    start()
+    paint()
+    act(() => clearFrame('rust'))
+    context.clearRect.mockClear()
+    paint()
+    expect(context.clearRect).toHaveBeenCalled()
   })
 
   it('manages without a canvas', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
     expect(() => start()).not.toThrow()
-  })
-})
-
-describe('drawing', () => {
-  const colours = { bar: 'bar', compare: 'compare', write: 'write' }
-  function draw(
-    columns: number[],
-    length: number,
-    width: number,
-    marks = { compare: null as [number, number] | null, write: null as number | null },
-  ) {
-    const calls: [string, number, number, number, number, number][] = []
-    const surface: Surface = {
-      fillStyle: '',
-      globalAlpha: 1,
-      clearRect: () => undefined,
-      fillRect(x, y, w, h) {
-        calls.push([this.fillStyle as string, this.globalAlpha, x, y, w, h])
-      },
-    }
-    drawFrame(surface, { columns: new Uint32Array(columns), length, marks }, width, 100, colours)
-    return calls
-  }
-
-  it('draws nothing without data', () => {
-    expect(draw([], 0, 10)).toEqual([])
-    expect(draw([1, 1], 0, 10)).toEqual([])
-  })
-
-  it('draws solid minima, faint maxima and marked positions', () => {
-    expect(draw([1, 2], 2, 10)).toEqual([
-      ['bar', 1, 0, 50, 9, 50],
-      ['bar', 0.45, 0, 0, 9, 50],
-    ])
-    const marked = draw([1, 1, 2, 2, 1, 2], 3, 6, { compare: [0, 0], write: null })
-    expect(marked[0]![0]).toBe('compare')
-    expect(marked[1]).toEqual(['compare', 1, 0, 0, 2, 3])
-    expect(draw([1, 2], 2, 10, { compare: null, write: 0 }).map((call) => call.slice(0, 2))).toEqual([
-      ['write', 1],
-      ['write', 1],
-      ['write', 1],
-    ])
-  })
-
-  it('skips columns that have no pixel of their own', () => {
-    expect(draw([1, 1, 1, 1], 2, 1)).toHaveLength(1)
   })
 })

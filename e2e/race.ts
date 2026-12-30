@@ -103,6 +103,7 @@ try {
   await page.selectOption('#algorithm', 'merge')
   await page.waitForSelector('button.button--primary:enabled')
   await page.selectOption('.transport__speed select', '100')
+  await page.getByRole('radio', { name: 'Bars' }).check()
   await page.getByRole('button', { name: 'Play' }).click()
   await page.waitForTimeout(1500)
   await page.getByRole('button', { name: 'Pause' }).click()

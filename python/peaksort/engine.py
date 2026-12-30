@@ -9,9 +9,9 @@ from peaksort.sorts import Algorithm, is_algorithm, sort
 from peaksort.tracker import Tracker
 
 # Step mode records every operation, which only fits small inputs.
-TRACE_LIMIT: Final = 256
+TRACE_LIMIT: Final = 1024
 # Width of a snapshot: more columns than a phone or a laptop lane can show are wasted.
-COLUMNS: Final = 600
+COLUMNS: Final = 4096
 
 
 class Host(Protocol):
@@ -31,7 +31,7 @@ class Host(Protocol):
 
 
 def columns(values: list[int]) -> "array[int]":
-  """Minimum and maximum of each of at most `COLUMNS` equal slices, flattened."""
+  """Smallest, largest and a sample value of each of at most `COLUMNS` equal slices, flattened."""
   length = len(values)
   count = min(length, COLUMNS)
   result = array("I")
@@ -39,6 +39,7 @@ def columns(values: list[int]) -> "array[int]":
     part = values[column * length // count : (column + 1) * length // count]
     result.append(min(part))
     result.append(max(part))
+    result.append(part[len(part) // 2])
   return result
 
 
@@ -48,6 +49,7 @@ class Job:
 
   algorithm: Algorithm
   seed: int
+  descending: bool
   input: list[int]
 
   def values(self) -> "array[int]":
@@ -71,9 +73,10 @@ class Job:
     while True:
       values = self.input.copy()
       if self.algorithm == "builtin":
-        values.sort()
+        values.sort(reverse=self.descending)
       else:
         tracker = Tracker(values, observe)
+        tracker.descending = self.descending
         sort(self.algorithm, tracker, self.seed)
         comparisons, writes = tracker.comparisons, tracker.writes
       runs += 1
@@ -81,23 +84,26 @@ class Job:
       if elapsed >= budget:
         break
     host.frame(columns(values), max(comparisons, 0), max(writes, 0))
-    ordered = all(values[i - 1] <= values[i] for i in range(1, len(values)))
+    ordered = values == sorted(values, reverse=self.descending)
     return [comparisons, writes, elapsed / runs, runs, int(ordered)]
 
   def trace(self) -> "array[int]":
-    """Every operation of one run as triples."""
+    """Every operation of one run as events."""
     if len(self.input) > TRACE_LIMIT or self.algorithm == "builtin":
       raise ValueError("this input cannot be traced")
     tracker = Tracker(self.input.copy())
+    tracker.descending = self.descending
     tracker.trace = []
     sort(self.algorithm, tracker, self.seed)
     return array("i", tracker.trace)
 
 
-def prepare(algorithm: str, length: int, distribution: str, seed: int) -> Job:
+def prepare(
+  algorithm: str, length: int, distribution: str, seed: int, descending: bool = False
+) -> Job:
   if not is_algorithm(algorithm):
     raise ValueError("unknown algorithm")
   if not is_distribution(distribution):
     raise ValueError("unknown distribution")
   checked: Distribution = distribution
-  return Job(algorithm, seed, generate(length, checked, seed))
+  return Job(algorithm, seed, descending, generate(length, checked, seed))

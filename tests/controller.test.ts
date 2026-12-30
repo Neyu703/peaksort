@@ -2,13 +2,13 @@ import { describe, expect, it, vi } from 'vitest'
 import { asColumns, readFrame, watchFrame } from '../src/app/frames'
 import { connectWith, type WorkerLike } from '../src/app/connect'
 import { registerWorker } from '../src/app/offline'
-import { MEASURE_MS } from '../src/app/controller'
+import { MEASURE_MS, SHOW_SECONDS } from '../src/app/controller'
 import { createReplay } from '../src/app/replay'
 import { commands } from '../src/app/commands'
 import { raceSlice } from '../src/app/race'
 import { settingsSlice } from '../src/app/settings'
 import { createStore } from '../src/app/store'
-import { setUp } from './fakes'
+import { events, setUp } from './fakes'
 
 const { actions } = settingsSlice
 
@@ -201,6 +201,16 @@ describe('stepping', () => {
   })
 })
 
+describe('playing a whole run', () => {
+  it('fits it into a few seconds', () => {
+    const { controller, store, prepared } = loaded({ mode: 'step', speed: 0 })
+    prepared('rust', 1, true)
+    controller.play()
+    controller.tick(SHOW_SECONDS * 500)
+    expect(store.getState().race.position).toBe(2)
+  })
+})
+
 describe('commands', () => {
   it('reach the controller, and do nothing without one', () => {
     const app = setUp()
@@ -226,17 +236,51 @@ describe('commands', () => {
 
 describe('replay', () => {
   it('seeks forwards, back and no further than the ends', () => {
-    const replay = createReplay({
-      values: new Uint32Array([2, 1]),
-      events: new Int32Array([1, 0, 1, 2, 1, 0, 0, 0, 1]),
-    })
+    const replay = createReplay({ values: new Uint32Array([2, 1]), events: events([1, 0, 1], [1, 1, 2], [0, 0, 1]) })
     replay.seek(99)
-    expect([replay.position, replay.values[0], replay.marks]).toEqual([3, 1, { compare: [0, 1], write: null }])
+    expect([replay.position, replay.values[0], replay.marks.compare, replay.last?.kind]).toEqual([3, 1, null, 0])
+    expect(Array.from(replay.sorted)).toEqual([1, 1])
     replay.seek(2)
-    expect([replay.comparisons, replay.writes, replay.marks]).toEqual([0, 2, { compare: null, write: 1 }])
+    expect([replay.comparisons, replay.writes, replay.marks.write]).toEqual([0, 2, 1])
     replay.seek(-1)
-    expect([replay.position, replay.values[0]]).toEqual([0, 2])
+    expect([replay.position, replay.values[0], replay.last]).toEqual([0, 2, null])
     expect(replay.steps).toBe(3)
+  })
+
+  it('keeps track of the marks, which are not steps', () => {
+    // range, pivot, pointer, swap, scratch, sorted, swap back, closing mark
+    const replay = createReplay({
+      values: new Uint32Array([3, 1, 2]),
+      events: events([5, 0, 3], [4, 0, 0], [7, 2, 0], [3, 0, 1], [2, 2, 9], [6, 2, 3], [3, 0, 1], [6, 0, 2]),
+    })
+    const back = createReplay({
+      values: new Uint32Array([2, 1]),
+      events: events([4, 1, 0], [3, 0, 1], [4, 1, 0], [3, 1, 0]),
+    })
+    back.seek(1)
+    expect(back.marks.pivot).toBe(0)
+    const elsewhere = createReplay({
+      values: new Uint32Array([2, 1, 3]),
+      events: events([4, 2, 0], [3, 0, 1], [0, 0, 1]),
+    })
+    elsewhere.seek(1)
+    expect(elsewhere.marks.pivot).toBe(2)
+    back.seek(2)
+    expect(back.marks.pivot).toBeNull()
+    createReplay({
+      values: new Uint32Array([2, 1]),
+      events: events([0, 0, 1]),
+    })
+    expect(replay.steps).toBe(3)
+    replay.seek(1)
+    expect(replay.marks).toMatchObject({ range: [0, 3], pivot: 1, select: 2, swap: [0, 1] })
+    expect([Array.from(replay.values), replay.writes]).toEqual([[1, 3, 2], 2])
+    replay.seek(2)
+    expect([replay.marks.write, replay.marks.swap, replay.values[2]]).toEqual([2, null, 2])
+    expect(Array.from(replay.sorted)).toEqual([0, 0, 0])
+    replay.seek(3)
+    expect([replay.marks.range, replay.writes]).toEqual([null, 5])
+    expect(Array.from(replay.sorted)).toEqual([1, 1, 1])
   })
 })
 

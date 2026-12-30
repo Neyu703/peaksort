@@ -24,7 +24,7 @@ export interface Interpreter {
   runPython: (code: string) => unknown
 }
 
-type Prepare = (algorithm: string, length: number, distribution: string, seed: number) => PyJob
+type Prepare = (algorithm: string, length: number, distribution: string, seed: number, descending: boolean) => PyJob
 
 function take<T>(proxy: Proxy, read: (value: unknown) => T): T {
   try {
@@ -69,7 +69,7 @@ export function mountPython(python: Interpreter, sources: Record<string, string>
   const prepare = python.runPython('from peaksort.engine import prepare; prepare') as Prepare
   return {
     runtime: `CPython ${version} in WebAssembly, slower than native`,
-    prepare: ({ algorithm, length, distribution, seed }: Config) =>
-      wrap(prepare(algorithm, length, distribution, seed)),
+    prepare: ({ algorithm, length, distribution, seed, descending }: Config) =>
+      wrap(prepare(algorithm, length, distribution, seed, descending)),
   }
 }

@@ -51,7 +51,7 @@ function fakeJob(result: number[]): Job {
   }
 }
 
-const config = { algorithm: 'quick', length: 2, distribution: 'random', seed: 1 } as const
+const config = { algorithm: 'quick', length: 2, distribution: 'random', seed: 1, descending: false } as const
 
 function serve(load: () => Promise<Engine>) {
   const posted: FromWorker[] = []

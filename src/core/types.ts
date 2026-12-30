@@ -26,4 +26,8 @@ export interface Config {
   length: number
   distribution: Distribution
   seed: number
+  descending: boolean
 }
+
+export type View = 'dots' | 'bars' | 'wheel' | 'picture'
+export type Colouring = 'rainbow' | 'calm'

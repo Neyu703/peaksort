@@ -1,8 +1,10 @@
 import { useEffect } from 'react'
 import { commands } from '../app/commands'
 import { useAppDispatch, useAppSelector } from '../app/store'
-import { Controls } from './Controls'
+import { Controls, Transport } from './Controls'
 import { Lane } from './Lane'
+import { Legend } from './Legend'
+import { Toolbar } from './Toolbar'
 import { Verdict } from './Verdict'
 
 /** Elements that use Space, Enter or letters themselves. */
@@ -57,12 +59,15 @@ export function App() {
         <h1>Peaksort</h1>
         <p>The same data, the same algorithm, two languages.</p>
       </header>
+      <Toolbar />
       <div className="app__lanes">
         <Lane side="rust" />
         <Lane side="python" />
       </div>
       <div className="app__panel">
         <Verdict />
+        <Transport />
+        <Legend />
         <Controls />
       </div>
     </main>

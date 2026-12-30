@@ -1,7 +1,7 @@
 //! Snapshots, measuring and the things the golden table does not reach.
 
 use peaksort::data::{Distribution, Rng, generate};
-use peaksort::engine::{COLUMNS, Host, TRACE_LIMIT, columns, run, trace};
+use peaksort::engine::{COLUMNS, Host, TRACE_LIMIT, Task, columns, run, trace};
 use peaksort::sorts::{Algorithm, sort};
 use peaksort::tracker::{Observer, Silent, TICK, Tracker};
 
@@ -41,25 +41,38 @@ impl Host for Recorder {
   }
 }
 
+fn task(algorithm: Algorithm) -> Task {
+  Task {
+    algorithm,
+    seed: 1,
+    descending: false,
+  }
+}
+
 #[test]
 fn snapshots_come_every_tick_when_wanted() {
   let input = generate(1000, Distribution::Reversed, 1);
   let mut host = Recorder::new(true);
-  let outcome = run(Algorithm::Insertion, &input, 1, 0.0, &mut host);
+  let outcome = run(task(Algorithm::Insertion), &input, 0.0, &mut host);
   let (comparisons, writes) = outcome.counts.expect("counted");
-  let ticks = (comparisons + writes) / u64::from(TICK);
+  let ticks = (comparisons + writes) / TICK as u64;
   assert!(ticks > 0);
   assert_eq!(host.frames.len() as u64, ticks + 1);
 
   let mut quiet = Recorder::new(false);
-  run(Algorithm::Insertion, &input, 1, 0.0, &mut quiet);
+  run(task(Algorithm::Insertion), &input, 0.0, &mut quiet);
   assert_eq!(quiet.frames.len(), 1);
 }
 
 #[test]
 fn measuring_repeats_until_the_budget_is_used() {
   let input = generate(10, Distribution::Random, 1);
-  let outcome = run(Algorithm::Quick, &input, 1, 4.0, &mut Recorder::new(false));
+  let outcome = run(
+    task(Algorithm::Quick),
+    &input,
+    4.0,
+    &mut Recorder::new(false),
+  );
   assert_eq!((outcome.runs, outcome.elapsed), (4, 1.0));
 }
 
@@ -67,16 +80,16 @@ fn measuring_repeats_until_the_budget_is_used() {
 fn columns_summarise_large_inputs() {
   let values: Vec<u32> = (0..10_000).collect();
   let result = columns(&values);
-  assert_eq!(result.len(), 2 * COLUMNS);
-  assert_eq!((result[0], result[result.len() - 1]), (0, 9999));
+  assert_eq!(result.len(), 3 * COLUMNS);
+  assert_eq!((result[0], result[result.len() - 2]), (0, 9999));
   assert!(columns(&[]).is_empty());
 }
 
 #[test]
 fn large_inputs_and_the_builtin_sort_are_not_traced() {
   let input = generate(TRACE_LIMIT + 1, Distribution::Random, 1);
-  assert!(trace(Algorithm::Quick, &input, 1).is_none());
-  assert!(trace(Algorithm::Builtin, &[2, 1], 1).is_none());
+  assert!(trace(task(Algorithm::Quick), &input).is_none());
+  assert!(trace(task(Algorithm::Builtin), &[2, 1]).is_none());
 }
 
 #[test]

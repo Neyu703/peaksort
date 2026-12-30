@@ -2,7 +2,7 @@ import type { Config } from '../core/types'
 
 export interface Trace {
   values: Uint32Array
-  /** Triples: kind, index, other index or value. */
+  /** Six numbers each: kind, source line, a, b, x, y. See `rust/src/tracker.rs`. */
   events: Int32Array
 }
 

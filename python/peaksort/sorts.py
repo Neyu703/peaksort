@@ -6,7 +6,7 @@ from collections.abc import Callable
 from typing import Final, Literal, TypeGuard, get_args
 
 from peaksort.data import Rng
-from peaksort.tracker import Tracker
+from peaksort.tracker import PIVOT, RANGE, SELECT, SORTED, Tracker
 
 Algorithm = Literal[
   "bubble",
@@ -33,6 +33,7 @@ def is_algorithm(name: str) -> TypeGuard[Algorithm]:
 
 def _bubble(t: Tracker) -> None:
   for end in range(len(t.values) - 1, 0, -1):
+    t.mark(RANGE, 0, end + 1)
     swapped = False
     for i in range(end):
       if t.less_at(i + 1, i):
@@ -40,17 +41,20 @@ def _bubble(t: Tracker) -> None:
         swapped = True
     if not swapped:
       break
+    t.mark(SORTED, end, end + 1)
 
 
 def _cocktail(t: Tracker) -> None:
   low = 0
   high = max(len(t.values) - 1, 0)
   while low < high:
+    t.mark(RANGE, low, high + 1)
     last = low
     for i in range(low, high):
       if t.less_at(i + 1, i):
         t.swap(i, i + 1)
         last = i
+    t.mark(SORTED, last + 1, high + 1)
     high = last
     if low >= high:
       break
@@ -59,12 +63,15 @@ def _cocktail(t: Tracker) -> None:
       if t.less_at(i + 1, i):
         t.swap(i, i + 1)
         last = i + 1
+    t.mark(SORTED, low, last)
     low = last
 
 
 def _gapped_insertion(t: Tracker, gap: int) -> None:
   values = t.values
   for i in range(gap, len(values)):
+    t.mark(RANGE, 0, i + 1)
+    t.mark(SELECT, i)
     key = values[i]
     j = i
     while j >= gap and t.less(key, values[j - gap], j, j - gap):
@@ -82,10 +89,13 @@ def _selection(t: Tracker) -> None:
   length = len(t.values)
   for i in range(length - 1):
     smallest = i
+    t.mark(SELECT, smallest)
     for j in range(i + 1, length):
       if t.less_at(j, smallest):
         smallest = j
+        t.mark(SELECT, smallest)
     t.swap(i, smallest)
+    t.mark(SORTED, i, i + 1)
 
 
 def _gnome(t: Tracker) -> None:
@@ -128,6 +138,7 @@ def _merge_range(t: Tracker, buffer: list[int], low: int, high: int) -> None:
   if not t.less_at(middle, middle - 1):
     return
   values = t.values
+  t.mark(RANGE, low, high)
   # Only the left half needs a copy: the write position never overtakes the right half.
   for i in range(low, middle):
     t.store(buffer, i, values[i], i)
@@ -165,7 +176,10 @@ def _quick_range(t: Tracker, low: int, high: int) -> None:
   """Three-way quicksort, so that many equal values do not make it quadratic."""
   values = t.values
   while high - low > 1:
-    pivot = values[_median(t, low, (low + high) // 2, high - 1)]
+    middle = _median(t, low, (low + high) // 2, high - 1)
+    t.mark(RANGE, low, high)
+    t.mark(PIVOT, middle)
+    pivot = values[middle]
     smaller, i, larger = low, low, high
     while i < larger:
       value = values[i]
@@ -178,6 +192,7 @@ def _quick_range(t: Tracker, low: int, high: int) -> None:
         t.swap(i, larger)
       else:
         i += 1
+    t.mark(SORTED, smaller, larger)
     # Recurse into the smaller part only, which keeps the stack shallow.
     if smaller - low < high - larger:
       _quick_range(t, low, smaller)
@@ -204,18 +219,23 @@ def _sift(t: Tracker, root: int, end: int) -> None:
 
 def _heap(t: Tracker) -> None:
   length = len(t.values)
+  t.mark(RANGE, 0, length)
   for root in range(length // 2 - 1, -1, -1):
     _sift(t, root, length)
   for end in range(length - 1, 0, -1):
     t.swap(0, end)
+    t.mark(SORTED, end, end + 1)
+    t.mark(RANGE, 0, end)
     _sift(t, 0, end)
 
 
 def _largest(t: Tracker) -> int:
   best = 0
   for i in range(1, len(t.values)):
-    if t.less_at(best, i):
+    larger = t.less_at(i, best) if t.descending else t.less_at(best, i)
+    if larger:
       best = i
+      t.mark(SELECT, best)
   return t.values[best] if t.values else 0
 
 
@@ -225,9 +245,11 @@ def _counting(t: Tracker) -> None:
   for value in values:
     counts[value] += 1
   target = 0
-  for value, count in enumerate(counts):
-    for _ in range(count):
+  for step in range(len(counts)):
+    value = len(counts) - 1 - step if t.descending else step
+    for _ in range(counts[value]):
       t.write(target, value)
+      t.mark(SORTED, target, target + 1)
       target += 1
 
 
@@ -235,18 +257,20 @@ def _radix(t: Tracker) -> None:
   values = t.values
   top = _largest(t)
   buffer = [0] * len(values)
+  # Descending order counts the digits from the other end.
+  flip = 255 if t.descending else 0
   shift = 0
   while shift < 32 and top >> shift > 0:
     starts = [0] * 256
     for value in values:
-      starts[(value >> shift) & 255] += 1
+      starts[((value >> shift) & 255) ^ flip] += 1
     total = 0
     for digit in range(256):
       count = starts[digit]
       starts[digit] = total
       total += count
     for i, value in enumerate(values):
-      digit = (value >> shift) & 255
+      digit = ((value >> shift) & 255) ^ flip
       t.store(buffer, starts[digit], value, i)
       starts[digit] += 1
     for i, value in enumerate(buffer):

@@ -52,15 +52,15 @@ def test_measuring_repeats_until_the_budget_is_used() -> None:
 def test_a_job_hands_out_copies() -> None:
   job = prepare("quick", 5, "reversed", 1)
   assert job.values() == array("I", [5, 4, 3, 2, 1])
-  assert job.columns() == array("I", [5, 5, 4, 4, 3, 3, 2, 2, 1, 1])
+  assert job.columns() == array("I", [value for value in (5, 4, 3, 2, 1) for _ in range(3)])
   job.run(Recorder(wanted=False), 0)
   assert job.input == [5, 4, 3, 2, 1]
 
 
 def test_columns_summarise_large_inputs() -> None:
   result = columns(list(range(10_000)))
-  assert len(result) == 2 * COLUMNS
-  assert (result[0], result[-1]) == (0, 9999)
+  assert len(result) == 3 * COLUMNS
+  assert (result[0], result[-2]) == (0, 9999)
 
 
 @pytest.mark.parametrize("name", ["", "Quick"])

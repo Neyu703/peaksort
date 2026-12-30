@@ -1,16 +1,29 @@
 import type { Side } from '../core/types'
-import type { Marks } from './replay'
+import { NO_MARKS, type Marks, type Operation } from './replay'
+
+/** Numbers per column in a snapshot: smallest, largest, sample. */
+export const COLUMN = 3
 
 /** What a lane draws. Kept outside the store: typed arrays at 30 pictures a second do not belong there. */
 export interface Frame {
-  /** Minimum and maximum per column. */
   columns: Uint32Array
   length: number
   marks: Marks
+  /** 1 where a value is in its final place, if that is known. */
+  sorted: Uint8Array | null
+  /** Per column, how recently it changed between two pictures: the trail of a race. */
+  heat: Float32Array
+  last: Operation | null
 }
 
-const NO_MARKS: Marks = { compare: null, write: null }
-const EMPTY: Frame = { columns: new Uint32Array(), length: 0, marks: NO_MARKS }
+const EMPTY: Frame = {
+  columns: new Uint32Array(),
+  length: 0,
+  marks: NO_MARKS,
+  sorted: null,
+  heat: new Float32Array(),
+  last: null,
+}
 
 const frames: Record<Side, Frame> = { rust: EMPTY, python: EMPTY }
 const listeners: Record<Side, Set<() => void>> = { rust: new Set(), python: new Set() }
@@ -19,13 +32,41 @@ export function readFrame(side: Side): Frame {
   return frames[side]
 }
 
-export function showFrame(side: Side, columns: Uint32Array, length: number, marks: Marks = NO_MARKS): void {
-  frames[side] = { columns, length, marks }
+function publish(side: Side, frame: Frame): void {
+  frames[side] = frame
   for (const listener of listeners[side]) listener()
 }
 
+/** A still picture: new data or a step of a replay. */
+export function showFrame(
+  side: Side,
+  columns: Uint32Array,
+  length: number,
+  details: Partial<Pick<Frame, 'marks' | 'sorted' | 'last'>> = {},
+): void {
+  publish(side, { ...EMPTY, columns, length, heat: new Float32Array(columns.length / COLUMN), ...details })
+}
+
+/** The next picture of a running sort: what changed since the last one lights up. */
+export function trailFrame(side: Side, columns: Uint32Array, length: number): void {
+  const before = frames[side]
+  const heat = new Float32Array(columns.length / COLUMN)
+  if (before.columns.length === columns.length) {
+    heat.set(before.heat)
+    for (let i = 0; i < heat.length; i += 1) {
+      const at = i * COLUMN
+      const changed =
+        columns[at] !== before.columns[at] ||
+        columns[at + 1] !== before.columns[at + 1] ||
+        columns[at + 2] !== before.columns[at + 2]
+      if (changed) heat[i] = 1
+    }
+  }
+  publish(side, { ...EMPTY, columns, length, heat })
+}
+
 export function clearFrame(side: Side): void {
-  showFrame(side, EMPTY.columns, 0)
+  publish(side, EMPTY)
 }
 
 export function watchFrame(side: Side, listener: () => void): () => void {
@@ -35,7 +76,7 @@ export function watchFrame(side: Side, listener: () => void): () => void {
 
 /** Raw values as columns, one per value. */
 export function asColumns(values: Uint32Array): Uint32Array {
-  const columns = new Uint32Array(values.length * 2)
-  values.forEach((value, index) => columns.fill(value, index * 2, index * 2 + 2))
+  const columns = new Uint32Array(values.length * COLUMN)
+  values.forEach((value, index) => columns.fill(value, index * COLUMN, (index + 1) * COLUMN))
   return columns
 }
