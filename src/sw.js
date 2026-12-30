@@ -1,5 +1,5 @@
 // Each build caches its own complete set of files, so versions never mix.
-const PREFIX = 'sort-race-'
+const PREFIX = 'peaksort-'
 const CACHE = PREFIX + '__BUILD__'
 const FILES = __FILES__
 

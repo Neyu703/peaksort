@@ -4,9 +4,9 @@ from array import array
 from dataclasses import dataclass
 from typing import Final, Protocol
 
-from sortrace.data import Distribution, generate, is_distribution
-from sortrace.sorts import Algorithm, is_algorithm, sort
-from sortrace.tracker import Tracker
+from peaksort.data import Distribution, generate, is_distribution
+from peaksort.sorts import Algorithm, is_algorithm, sort
+from peaksort.tracker import Tracker
 
 # Step mode records every operation, which only fits small inputs.
 TRACE_LIMIT: Final = 256

@@ -1,4 +1,4 @@
-//! The algorithms, written out by hand. `python/sortrace/sorts.py` mirrors them line by line:
+//! The algorithms, written out by hand. `python/peaksort/sorts.py` mirrors them line by line:
 //! a change here needs the same change there, and `golden/golden.tsv` checks that it was made.
 
 use crate::data::Rng;

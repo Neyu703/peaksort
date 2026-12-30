@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Sort Race: Rust against Python",
-  "short_name": "Sort Race",
+  "name": "Peaksort: Rust against Python",
+  "short_name": "Peaksort",
   "description": "Rust and Python sorting the same data side by side.",
   "start_url": "./",
   "scope": "./",

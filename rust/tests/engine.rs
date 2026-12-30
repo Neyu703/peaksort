@@ -1,9 +1,9 @@
 //! Snapshots, measuring and the things the golden table does not reach.
 
-use sort_race::data::{Distribution, Rng, generate};
-use sort_race::engine::{COLUMNS, Host, TRACE_LIMIT, columns, run, trace};
-use sort_race::sorts::{Algorithm, sort};
-use sort_race::tracker::{Observer, Silent, TICK, Tracker};
+use peaksort::data::{Distribution, Rng, generate};
+use peaksort::engine::{COLUMNS, Host, TRACE_LIMIT, columns, run, trace};
+use peaksort::sorts::{Algorithm, sort};
+use peaksort::tracker::{Observer, Silent, TICK, Tracker};
 
 /// A host whose clock moves one millisecond per question.
 struct Recorder {

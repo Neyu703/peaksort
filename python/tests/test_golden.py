@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from sortrace.engine import TRACE_LIMIT, prepare
-from sortrace.sorts import ALGORITHMS
+from peaksort.engine import TRACE_LIMIT, prepare
+from peaksort.sorts import ALGORITHMS
 
 GOLDEN = Path(__file__).parents[2] / "golden" / "golden.tsv"
 

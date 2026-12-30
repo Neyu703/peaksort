@@ -1,9 +1,9 @@
-# Sort Race
+# Peaksort
 
 Rust and Python sort the same data with the same algorithm, side by side in your browser.
 Rust on top, Python below, each on its own copy.
 
-**<https://neyu703.github.io/sort-race/>**
+**<https://neyu703.github.io/peaksort/>**
 
 ## What you can do
 
@@ -62,5 +62,5 @@ the golden table.
 | `src/worker/`         | one Web Worker per language and the shared clock |
 | `src/app/`, `src/ui/` | React and Redux                                  |
 
-Publishing: every push to `main` builds, tests and deploys to GitHub Pages. In the repository
+Publishing: every push to `develop` builds, tests and deploys to GitHub Pages. In the repository
 settings, Pages must use **GitHub Actions** as its source.

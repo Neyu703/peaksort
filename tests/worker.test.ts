@@ -155,7 +155,7 @@ describe('python bridge', () => {
   it('mounts the package and converts what comes back', () => {
     const { python, job, writeFile } = interpreter({})
     const engine = mountPython(python, { '../x/sorts.py': 'code' })
-    expect(writeFile).toHaveBeenCalledWith('/home/pyodide/sortrace/sorts.py', 'code')
+    expect(writeFile).toHaveBeenCalledWith('/home/pyodide/peaksort/sorts.py', 'code')
     expect(engine.runtime).toContain('CPython 3.14.0')
     const made = engine.prepare(config)
     expect(made.values()).toEqual(new Uint32Array([1]))

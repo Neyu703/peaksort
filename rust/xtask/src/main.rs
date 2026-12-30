@@ -31,7 +31,7 @@ fn build() -> Result<(), Box<dyn Error>> {
   let target = root.join("target");
   let status = Command::new(env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
     .current_dir(root)
-    .args(["build", "--release", "--package", "sort-race", "--lib"])
+    .args(["build", "--release", "--package", "peaksort", "--lib"])
     .args(["--target", TARGET, "--target-dir"])
     .arg(&target)
     .status()?;
@@ -44,7 +44,7 @@ fn build() -> Result<(), Box<dyn Error>> {
     fs::remove_dir_all(&out)?;
   }
   Bindgen::new()
-    .input_path(target.join(TARGET).join("release/sort_race.wasm"))
+    .input_path(target.join(TARGET).join("release/peaksort.wasm"))
     .web(true)?
     .typescript(true)
     .remove_name_section(true)

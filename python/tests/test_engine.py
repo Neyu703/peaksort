@@ -2,10 +2,10 @@ from array import array
 
 import pytest
 
-from sortrace.data import Rng, generate, is_distribution
-from sortrace.engine import COLUMNS, columns, prepare
-from sortrace.sorts import is_algorithm, sort
-from sortrace.tracker import TICK, Tracker
+from peaksort.data import Rng, generate, is_distribution
+from peaksort.engine import COLUMNS, columns, prepare
+from peaksort.sorts import is_algorithm, sort
+from peaksort.tracker import TICK, Tracker
 
 
 class Recorder:
@@ -79,7 +79,7 @@ def test_nothing_to_shuffle_is_fine() -> None:
 
 
 def test_a_tracker_ticks_on_every_kind_of_step(monkeypatch: pytest.MonkeyPatch) -> None:
-  monkeypatch.setattr("sortrace.tracker.TICK", 1)
+  monkeypatch.setattr("peaksort.tracker.TICK", 1)
   seen: list[tuple[int, int]] = []
   tracker = Tracker([2, 1], lambda _, comparisons, writes: seen.append((comparisons, writes)))
   tracker.less_at(0, 1)

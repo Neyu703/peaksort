@@ -3,7 +3,7 @@ import { createHandler } from './handler'
 import type { ToWorker } from './protocol'
 import { mountPython } from './python'
 
-const sources = import.meta.glob<string>('../../python/sortrace/*.py', {
+const sources = import.meta.glob<string>('../../python/peaksort/*.py', {
   query: '?raw',
   import: 'default',
   eager: true,

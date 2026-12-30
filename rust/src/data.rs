@@ -1,4 +1,4 @@
-//! Seeded input data. `python/sortrace/data.py` must produce the very same values.
+//! Seeded input data. `python/peaksort/data.py` must produce the very same values.
 
 /// Mulberry32: tiny, and easy to reproduce exactly in another language.
 pub struct Rng(u32);

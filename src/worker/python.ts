@@ -60,13 +60,13 @@ function wrap(job: PyJob): Job {
 
 /** Copies the package into the interpreter's file system and imports it. */
 export function mountPython(python: Interpreter, sources: Record<string, string>): Engine {
-  const root = '/home/pyodide/sortrace'
+  const root = '/home/pyodide/peaksort'
   python.FS.mkdirTree(root)
   for (const [path, source] of Object.entries(sources)) {
     python.FS.writeFile(`${root}/${path.slice(path.lastIndexOf('/') + 1)}`, source)
   }
   const version = String(python.runPython('import platform; platform.python_version()'))
-  const prepare = python.runPython('from sortrace.engine import prepare; prepare') as Prepare
+  const prepare = python.runPython('from peaksort.engine import prepare; prepare') as Prepare
   return {
     runtime: `CPython ${version} in WebAssembly, slower than native`,
     prepare: ({ algorithm, length, distribution, seed }: Config) =>

@@ -1,4 +1,4 @@
-//! Sorting algorithms that count their work, mirrored one to one by `python/sortrace`.
+//! Sorting algorithms that count their work, mirrored one to one by `python/peaksort`.
 
 pub mod data;
 pub mod engine;

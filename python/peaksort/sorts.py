@@ -5,8 +5,8 @@ a change there needs the same change here, and `golden/golden.tsv` checks that i
 from collections.abc import Callable
 from typing import Final, Literal, TypeGuard, get_args
 
-from sortrace.data import Rng
-from sortrace.tracker import Tracker
+from peaksort.data import Rng
+from peaksort.tracker import Tracker
 
 Algorithm = Literal[
   "bubble",

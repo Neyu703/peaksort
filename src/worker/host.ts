@@ -8,7 +8,7 @@ export interface Buffer {
   toJs: () => unknown
 }
 
-/** The interface `rust/src/web.rs` and `python/sortrace/engine.py` call. */
+/** The interface `rust/src/web.rs` and `python/peaksort/engine.py` call. */
 export interface Host {
   start: () => void
   due: () => boolean

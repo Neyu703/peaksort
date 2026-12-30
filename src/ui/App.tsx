@@ -54,7 +54,7 @@ export function App() {
   return (
     <main className="app">
       <header className="app__head">
-        <h1>Sort Race</h1>
+        <h1>Peaksort</h1>
         <p>The same data, the same algorithm, two languages.</p>
       </header>
       <div className="app__lanes">

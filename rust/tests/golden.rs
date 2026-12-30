@@ -4,9 +4,9 @@
 use std::fmt::Write;
 use std::fs;
 
-use sort_race::data::{Distribution, generate};
-use sort_race::engine::{Host, run, trace};
-use sort_race::sorts::Algorithm;
+use peaksort::data::{Distribution, generate};
+use peaksort::engine::{Host, run, trace};
+use peaksort::sorts::Algorithm;
 
 const PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../golden/golden.tsv");
 
