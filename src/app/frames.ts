@@ -84,6 +84,9 @@ export function watchFrame(side: Side, listener: () => void): () => void {
 /** Raw values as columns, one per value. */
 export function asColumns(values: Uint32Array): Uint32Array {
   const columns = new Uint32Array(values.length * COLUMN)
-  values.forEach((value, index) => columns.fill(value, index * COLUMN, (index + 1) * COLUMN))
+  for (let index = 0; index < values.length; index += 1) {
+    const at = index * COLUMN
+    columns[at] = columns[at + 1] = columns[at + 2] = values[index]!
+  }
   return columns
 }

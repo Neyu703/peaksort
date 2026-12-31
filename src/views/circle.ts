@@ -95,6 +95,16 @@ export const drawDots: Draw = (surface, scene) => {
   surface.globalAlpha = 1
 }
 
+/** A white piece of a ring between two angles. */
+function tick(surface: Surface, x: number, y: number, inner: number, outer: number, from: number, to: number): void {
+  surface.globalAlpha = 1
+  surface.fillStyle = MARK
+  surface.beginPath()
+  surface.arc(x, y, outer, from, to)
+  surface.arc(x, y, inner, to, from, true)
+  surface.fill()
+}
+
 /** Values as slices of a wheel: sorted, the colours run once around it. */
 export const drawWheel: Draw = (surface, scene) => {
   const { frame, paint } = scene
@@ -130,19 +140,9 @@ export const drawWheel: Draw = (surface, scene) => {
     surface.arc(x, y, radius * 0.12, to, from, true)
     surface.fill()
     // Compared sticks out beyond the rim, written sits in the hole in the middle.
-    for (const [on, inner, outer] of [
-      [compared, 1.01, 1.1],
-      [written, 0.02, 0.12],
-    ] as const) {
-      if (!on) continue
-      surface.globalAlpha = 1
-      surface.fillStyle = MARK
-      surface.beginPath()
-      // Slices are hair thin: the mark is a little wider, or nobody sees it.
-      surface.arc(x, y, radius * outer, from - 0.02, to + 0.02)
-      surface.arc(x, y, radius * inner, to + 0.02, from - 0.02, true)
-      surface.fill()
-    }
+    // Slices are hair thin: the mark is a little wider, or nobody sees it.
+    if (compared) tick(surface, x, y, radius * 1.01, radius * 1.1, from - 0.02, to + 0.02)
+    if (written) tick(surface, x, y, radius * 0.02, radius * 0.12, from - 0.02, to + 0.02)
     if (pointed || warmth > 0) {
       surface.globalAlpha = pointed ? 1 : warmth * 0.6
       surface.fillStyle = MARK

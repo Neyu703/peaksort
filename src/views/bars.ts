@@ -1,4 +1,5 @@
-import { columnCount, isIdle, MARK, marked, readColumn, type Draw } from './scene'
+import { COLUMN } from '../app/frames'
+import { columnCount, isIdle, MARK, marked, type Draw } from './scene'
 
 /**
  * One bar per value, or per group of values: solid up to the smallest in the group, faint up to the
@@ -10,7 +11,7 @@ import { columnCount, isIdle, MARK, marked, readColumn, type Draw } from './scen
  */
 export const drawBars: Draw = (surface, { frame, width, height, paint, glide, sweep }) => {
   const count = columnCount(frame)
-  const { length, sorted, heat } = frame
+  const { columns, length, sorted, heat } = frame
   const bars = Math.min(count, Math.max(1, Math.floor(width)))
   const marks = marked(frame)
   const floor = height - Math.max(4, Math.round(height / 40))
@@ -25,13 +26,14 @@ export const drawBars: Draw = (surface, { frame, width, height, paint, glide, sw
   for (let bar = 0; bar < bars; bar += 1) {
     const first = Math.ceil((bar * count) / bars)
     const end = Math.ceil(((bar + 1) * count) / bars)
-    const { sample, ...start } = readColumn(frame, first)
-    let { low, high } = start
+    // Straight from the array: an object per value and picture would keep the garbage collector busy.
+    const sample = columns[first * COLUMN + 2]!
+    let low = columns[first * COLUMN]!
+    let high = columns[first * COLUMN + 1]!
     let warmth = heat[first]!
     for (let column = first + 1; column < end; column += 1) {
-      const next = readColumn(frame, column)
-      low = Math.min(low, next.low)
-      high = Math.max(high, next.high)
+      low = Math.min(low, columns[column * COLUMN]!)
+      high = Math.max(high, columns[column * COLUMN + 1]!)
       warmth = Math.max(warmth, heat[column]!)
     }
 

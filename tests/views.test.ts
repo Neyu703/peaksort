@@ -1,11 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { asColumns, readFrame, showFrame, trailFrame, type Frame } from '../src/app/frames'
 import { NO_MARKS, type Marks } from '../src/app/replay'
 import { drawBars } from '../src/views/bars'
 import { drawDots, drawWheel } from '../src/views/circle'
 import { oklch, rainbow, RAINBOW, single } from '../src/views/colours'
-import { drawPicture, hilbert, scenery } from '../src/views/picture'
+import { drawPicture, hilbert, pixel, scenery, setPicture } from '../src/views/picture'
 import type { Draw, Scene, Surface } from '../src/views/scene'
+import { fakeMosaic } from './fakes'
 
 interface Call {
   op: 'rect' | 'arc'
@@ -33,6 +34,8 @@ function draw(view: Draw, shown: Frame, scene: Partial<Scene> = {}): Call[] {
     fillStyle: '',
     strokeStyle: '',
     globalAlpha: 1,
+    imageSmoothingEnabled: true,
+    drawImage: () => undefined,
     lineWidth: 1,
     clearRect: () => undefined,
     beginPath: () => undefined,
@@ -155,9 +158,13 @@ describe('wheel', () => {
   it('draws a slice per value, longer marked ones on top', () => {
     const plain = draw(drawWheel, frame([1, 2, 3, 4]))
     expect(plain).toHaveLength(8)
-    const calls = draw(drawWheel, frame([1, 2, 3, 4], { marks: marks({ compare: [0, 0], pivot: 1, range: [1, 2] }) }), {
-      sweep: 0.9,
-    })
+    const calls = draw(
+      drawWheel,
+      frame([1, 2, 3, 4], { marks: marks({ compare: [0, 0], write: 3, pivot: 1, range: [1, 2] }) }),
+      {
+        sweep: 0.9,
+      },
+    )
     expect(white(calls).length).toBeGreaterThan(2)
     expect(calls.some((call) => call.alpha === 0.55)).toBe(true)
     expect(draw(drawWheel, frame([1, 2, 3, 4]), { sweep: 0.2 }).some((call) => call.alpha < 0.6)).toBe(true)
@@ -183,25 +190,52 @@ describe('picture', () => {
     expect(colours.size).toBe(4)
   })
 
+  let mosaic: ReturnType<typeof fakeMosaic>
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    mosaic = fakeMosaic()
+    // Forgets the canvases of earlier tests.
+    setPicture(null)
+  })
+
+  const pixels = (shown: Frame, scene: Partial<Scene> = {}): number[] => {
+    draw(drawPicture, shown, scene)
+    return mosaic.shown.pixels
+  }
+
+  it('packs a colour into a pixel', () => {
+    expect(pixel('rgb(1,2.4,3)')).toBe(0xff030201)
+    expect(pixel('rgb(255,-4,300)')).toBe(0xffff00ff)
+  })
+
   it('is whole when sorted and scrambled otherwise', () => {
-    const colours = (values: number[], scene: Partial<Scene> = {}) =>
-      draw(drawPicture, frame(values), scene).map((call) => call.colour)
-    const sorted = colours([1, 2, 3, 4])
-    expect(colours([1, 2, 3, 4])).toEqual(sorted)
-    expect(colours([4, 3, 2, 1])).not.toEqual(sorted)
-    expect(colours([4, 3, 2, 1], { descending: true })).toEqual(sorted)
+    const sorted = pixels(frame([1, 2, 3, 4]))
+    expect(sorted).toHaveLength(4)
+    expect(pixels(frame([1, 2, 3, 4]))).toEqual(sorted)
+    expect(pixels(frame([4, 3, 2, 1]))).not.toEqual(sorted)
+    expect(pixels(frame([4, 3, 2, 1]), { descending: true })).toEqual(sorted)
   })
 
   it('shows marks, the trail and the wave, and leaves removed values blank', () => {
+    const plain = pixels(frame([1, 2, 3, 4]))
     const shown = frame([1, 0, 3, 4], {
-      marks: marks({ swap: [0, 2], pivot: 3 }),
+      marks: marks({ swap: [0, 0], write: 2, compare: [2, 3] }),
       heat: new Float32Array([0, 0, 0, 1]),
     })
-    const calls = draw(drawPicture, shown, { sweep: 0 })
-    expect(calls.filter((call) => call.colour === '#ffffff' && call.alpha === 1).length).toBeGreaterThan(0)
-    expect(calls.some((call) => call.alpha === 0.45)).toBe(true)
+    const marked = pixels(shown)
+    expect(marked).toContain(0xffffffff)
+    expect(marked).toContain(0xff000000)
+    expect(marked).toContain(0)
+    expect(marked.some((colour) => colour !== 0 && !plain.includes(colour))).toBe(true)
+    expect(draw(drawPicture, shown)).toHaveLength(2)
+    expect(pixels(frame([1, 2, 3, 4]), { sweep: 0 })).not.toEqual(plain)
     const many = Array.from({ length: 4096 }, (_, i) => i + 1)
-    expect(draw(drawPicture, frame(many))).toHaveLength(4096)
+    expect(pixels(frame(many))).toHaveLength(4096)
+  })
+
+  it('draws nothing where there is no canvas to prepare the picture on', () => {
+    mosaic.spy.mockReturnValue(null)
+    expect(draw(drawPicture, frame([2, 1], { marks: marks({ compare: [0, 1] }) }))).toEqual([])
   })
 })
 

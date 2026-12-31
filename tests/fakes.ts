@@ -1,3 +1,4 @@
+import { vi } from 'vitest'
 import { createController, type Connect } from '../src/app/controller'
 import { createStore, type Services } from '../src/app/store'
 import { defaultSettings, type Settings } from '../src/app/settings'
@@ -53,4 +54,15 @@ export function setUp(settings: Partial<Settings> = {}) {
   const lanes = () => store.getState().race.lanes
 
   return { services, store, controller, workers, worker, last, job, ready, prepared, done, lanes }
+}
+
+/** A canvas context that only keeps the pixels of the picture view, whose own canvas jsdom cannot draw on. */
+export function fakeMosaic() {
+  const shown = { pixels: [] as number[] }
+  const context = {
+    createImageData: (width: number, height: number) => ({ data: new Uint8ClampedArray(width * height * 4) }),
+    putImageData: (image: ImageData) => void (shown.pixels = Array.from(new Uint32Array(image.data.buffer))),
+  }
+  const spy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never)
+  return { shown, spy }
 }

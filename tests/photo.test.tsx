@@ -7,6 +7,7 @@ import { settingsSlice } from '../src/app/settings'
 import { createStore } from '../src/app/store'
 import { Toolbar } from '../src/ui/Toolbar'
 import { drawDots, drawWheel } from '../src/views/circle'
+import { fakeMosaic } from './fakes'
 import { drawPicture, setPicture } from '../src/views/picture'
 import type { Scene, Surface } from '../src/views/scene'
 
@@ -25,6 +26,8 @@ function surface() {
     fillStyle: '',
     strokeStyle: '',
     globalAlpha: 1,
+    imageSmoothingEnabled: true,
+    drawImage: () => undefined,
     lineWidth: 1,
     clearRect: () => undefined,
     beginPath: () => undefined,
@@ -74,19 +77,20 @@ describe('marks', () => {
     expect(compared.filter((call) => call === 'fill #ffffff')).toHaveLength(2)
     expect(compared.filter((call) => call === 'fill paint')).toHaveLength(4)
     expect(swapped.filter((call) => call === 'fill paint')).toHaveLength(2)
-    expect(draw(drawPicture, { write: 0 })).toContain('rect #000000')
+    const { shown } = fakeMosaic()
+    draw(drawPicture, { write: 0 })
+    expect(shown.pixels).toContain(0xff000000)
     expect(draw(drawPicture, { compare: [0, 1] })).toContain('rect #ffffff')
   })
 })
 
 describe('the picture', () => {
-  const colours = (seed: number) => {
-    const { fake, painted } = surface()
-    drawPicture(fake, scene({}, seed))
-    return painted.join()
-  }
-
   it('is another one for another seed', () => {
+    const { shown } = fakeMosaic()
+    const colours = (seed: number) => {
+      drawPicture(surface().fake, scene({}, seed))
+      return shown.pixels.join()
+    }
     expect(colours(1)).not.toBe(colours(500))
     for (let seed = 2; seed < 12; seed += 1) colours(seed)
     expect(colours(1)).toBe(colours(1))
@@ -129,9 +133,10 @@ describe('the picture', () => {
     await choose([new File(['x'], 'a.png')])
     expect(context.drawImage).toHaveBeenCalledWith(image, 50, 0, 100, 100, 0, 0, 64, 64)
     expect(store.getState().settings.photo).toBe(1)
-    const { fake, painted } = surface()
-    drawPicture(fake, scene({}))
-    expect(painted).toContain('rect rgb(7,7,7)')
+    const { shown } = fakeMosaic()
+    drawPicture(surface().fake, scene({}))
+    expect(shown.pixels).toContain(0xff070707)
+    canvas.mockReturnValue(context as never)
     fireEvent.click(screen.getByRole('button', { name: 'Sunset' }))
     expect(store.getState().settings.photo).toBe(0)
 

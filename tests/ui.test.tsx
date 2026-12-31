@@ -20,6 +20,9 @@ const context = {
   strokeStyle: '',
   lineWidth: 1,
   globalAlpha: 1,
+  drawImage: vi.fn(),
+  createImageData: (width: number, height: number) => ({ data: new Uint8ClampedArray(width * height * 4) }),
+  putImageData: vi.fn(),
 }
 let frames: FrameRequestCallback[] = []
 let still = false

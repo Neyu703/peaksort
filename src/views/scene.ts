@@ -7,10 +7,12 @@ export type Surface = Pick<
   | 'arc'
   | 'beginPath'
   | 'clearRect'
+  | 'drawImage'
   | 'fill'
   | 'fillRect'
   | 'fillStyle'
   | 'globalAlpha'
+  | 'imageSmoothingEnabled'
   | 'lineWidth'
   | 'stroke'
   | 'strokeStyle'
@@ -35,19 +37,8 @@ export type Draw = (surface: Surface, scene: Scene) => void
 
 export const MARK = '#ffffff'
 
-export interface Column {
-  low: number
-  high: number
-  sample: number
-}
-
 export function columnCount(frame: Frame): number {
   return frame.columns.length / COLUMN
-}
-
-export function readColumn(frame: Frame, index: number): Column {
-  const at = index * COLUMN
-  return { low: frame.columns[at]!, high: frame.columns[at + 1]!, sample: frame.columns[at + 2]! }
 }
 
 /** The sample alone, without building an object: this is asked thousands of times a picture. */

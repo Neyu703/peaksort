@@ -82,14 +82,13 @@ export function createReplay(trace: Trace): Replay {
 
   /** Applies the next event and says whether it was a step. */
   function apply(): boolean {
-    const [kind, line, a, b, x, y] = events.subarray(at, at + EVENT) as unknown as [
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-    ]
+    // Read one by one: a view of the event would be a new object for every step of a replay.
+    const kind = events[at]!
+    const line = events[at + 1]!
+    const a = events[at + 2]!
+    const b = events[at + 3]!
+    const x = events[at + 4]!
+    const y = events[at + 5]!
     at += EVENT
     switch (kind) {
       case Kind.pivot:
