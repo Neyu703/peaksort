@@ -172,7 +172,10 @@ describe('wheel', () => {
 
   it('makes do with 720 slices', () => {
     const many = Array.from({ length: 4000 }, (_, i) => i + 1)
-    expect(draw(drawWheel, frame(many))).toHaveLength(1440)
+    // A small wheel has fewer slices, a large one never more than 720.
+    expect(draw(drawWheel, frame(many))).toHaveLength(360)
+    expect(draw(drawWheel, frame(many), { width: 500, height: 500 })).toHaveLength(738)
+    expect(draw(drawWheel, frame(many), { width: 2000, height: 2000 })).toHaveLength(1440)
   })
 })
 

@@ -105,13 +105,18 @@ function tick(surface: Surface, x: number, y: number, inner: number, outer: numb
   surface.fill()
 }
 
+/** Width of a wheel slice at the rim, in canvas pixels, and how many there are at least. */
+const SLICE_PIXELS = 4
+const MIN_SLICES = 180
+
 /** Values as slices of a wheel: sorted, the colours run once around it. */
 export const drawWheel: Draw = (surface, scene) => {
   const { frame, paint } = scene
   const count = columnCount(frame)
-  const slices = Math.min(count, 720)
   const marks = marked(frame)
   const { x, y, radius } = geometry(scene)
+  // A slice thinner than a few pixels at the rim cannot be told from its neighbour, but costs as much.
+  const slices = Math.min(count, 720, Math.max(MIN_SLICES, Math.floor((radius * TURN) / SLICE_PIXELS)))
 
   for (let slice = 0; slice < slices; slice += 1) {
     const column = Math.floor((slice * count) / slices)
