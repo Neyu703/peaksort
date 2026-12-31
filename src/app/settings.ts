@@ -14,6 +14,8 @@ export interface Settings extends Config {
   sound: boolean
   /** Whether the source code runs along, which needs step mode. */
   code: boolean
+  /** 0 for the sunset, else counts the photos loaded so far, so that views redraw. */
+  photo: number
   /** The language whose code a narrow screen shows. */
   codeSide: Side
   /** 0 to 1. */
@@ -40,6 +42,7 @@ export const defaultSettings: Settings = {
   colouring: 'rainbow',
   sound: true,
   code: false,
+  photo: 0,
   codeSide: 'rust',
   volume: 0.4,
 }
@@ -67,6 +70,8 @@ export const settingsSlice = createSlice({
     },
     distributionChosen(state, { payload }: PayloadAction<Distribution>) {
       state.distribution = payload
+      // Few distinct values would leave the picture in eight big blots.
+      if (payload === 'few' && state.view === 'picture') state.view = 'dots'
     },
     seedChosen(state, { payload }: PayloadAction<number>) {
       state.seed = Math.max(0, Math.min(MAX_SEED, Math.floor(payload)))
@@ -81,6 +86,7 @@ export const settingsSlice = createSlice({
       state.pace = payload
     },
     viewChosen(state, { payload }: PayloadAction<View>) {
+      if (payload === 'picture' && state.distribution === 'few') return
       state.view = payload
     },
     colouringChosen(state, { payload }: PayloadAction<Colouring>) {
@@ -101,6 +107,9 @@ export const settingsSlice = createSlice({
     /** Puts back what was chosen before the show. */
     restored(_state, { payload }: PayloadAction<Settings>) {
       return payload
+    },
+    photoChanged(state, { payload }: PayloadAction<boolean>) {
+      state.photo = payload ? state.photo + 1 : 0
     },
     soundToggled(state) {
       state.sound = !state.sound

@@ -18,6 +18,8 @@ export function Stage({ side, label, finished }: { side: Side; label: string; fi
   const view = useAppSelector((state) => state.settings.view)
   const colouring = useAppSelector((state) => state.settings.colouring)
   const descending = useAppSelector((state) => state.settings.descending)
+  const photo = useAppSelector((state) => state.settings.photo)
+  const seed = useAppSelector((state) => state.settings.seed)
   const sweepStart = useRef<number | null>(null)
   const sweeping = useRef<() => void>(() => undefined)
 
@@ -68,6 +70,7 @@ export function Stage({ side, label, finished }: { side: Side; label: string; fi
           height: canvas.height,
           paint: colouring === 'rainbow' ? rainbow(frame.length) : single(style.getPropertyValue('--lane').trim()),
           descending,
+          seed,
           glide: 1 - (1 - glide) ** 3,
           sweep: sweep > 1 ? -1 : sweep,
         })
@@ -94,7 +97,7 @@ export function Stage({ side, label, finished }: { side: Side; label: string; fi
       resize.disconnect()
       cancelAnimationFrame(pending)
     }
-  }, [side, view, colouring, descending])
+  }, [side, view, colouring, descending, photo, seed])
 
   return <canvas ref={ref} className="lane__canvas" role="img" aria-label={label} />
 }

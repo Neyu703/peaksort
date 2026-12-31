@@ -33,7 +33,15 @@ class Host(Protocol):
 def columns(values: list[int]) -> "array[int]":
   """Smallest, largest and a sample value of each of at most `COLUMNS` equal slices, flattened."""
   length = len(values)
-  count = min(length, COLUMNS)
+  if length <= COLUMNS:
+    # Every value is its own slice: no need to look for the smallest of one.
+    result = array("I", bytes(12 * length))
+    whole = array("I", values)
+    result[0::3] = whole
+    result[1::3] = whole
+    result[2::3] = whole
+    return result
+  count = COLUMNS
   result = array("I")
   for column in range(count):
     part = values[column * length // count : (column + 1) * length // count]

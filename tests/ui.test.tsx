@@ -371,9 +371,9 @@ describe('app', () => {
 
   it('explains the marks of the view and mode', () => {
     const app = start({ mode: 'step' })
-    expect(screen.getByText('White: touched')).toBeTruthy()
+    expect(screen.getByText('Disc: swapped')).toBeTruthy()
     fireEvent.click(screen.getByRole('radio', { name: 'Bars' }))
-    expect(screen.getByText('Swapped')).toBeTruthy()
+    expect(screen.getByText('White bar: swapped')).toBeTruthy()
     act(() => void app.store.dispatch(settingsSlice.actions.modeChosen('race')))
     expect(screen.getByText('Glow: changed just now')).toBeTruthy()
   })

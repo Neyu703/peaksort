@@ -53,9 +53,13 @@ export function Verdict() {
   }
 
   return (
-    <div className="verdict" role="status">
-      {headline && <p className="verdict__headline">{headline}</p>}
-      <p className="verdict__detail">{detail}</p>
+    <div className="verdict">
+      {/* During the show the detail counts along: reading that out would never end. */}
+      <div role="status">
+        {headline && <p className="verdict__headline">{headline}</p>}
+        {tour === null && <p className="verdict__detail">{detail}</p>}
+      </div>
+      {tour !== null && <p className="verdict__detail">{detail}</p>}
     </div>
   )
 }

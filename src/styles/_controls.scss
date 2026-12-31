@@ -308,3 +308,79 @@ input[type='text'] {
     background: linear-gradient(var(--compare), var(--rust)) !important;
   }
 }
+
+// The other views draw their own shapes.
+.legend--dots {
+  i {
+    width: 10px;
+    height: 10px;
+    border: 0;
+    box-shadow: none;
+    border-radius: 50%;
+  }
+
+  .legend__compare {
+    border: 2px solid var(--compare);
+    background: none !important;
+  }
+
+  .legend__write {
+    border-radius: 0;
+    background: var(--compare);
+  }
+
+  .legend__pivot {
+    width: 10px !important;
+    border: 2px solid var(--compare);
+    background: var(--rust) !important;
+  }
+
+  .legend__range {
+    background: var(--rust);
+  }
+}
+
+.legend--wheel,
+.legend--picture {
+  .legend__compare {
+    border: 0;
+    box-shadow: inset 0 0 0 2px var(--bg);
+  }
+
+  .legend__write {
+    border: 0;
+  }
+}
+
+.legend--picture .legend__write {
+  background: #000;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.photo {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+
+  &__pick {
+    display: inline-flex;
+    align-items: center;
+
+    &:focus-within {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+  }
+
+  &__note {
+    color: var(--label-secondary);
+    font-size: 0.75rem;
+  }
+}
+
+.segmented__option input:disabled + span {
+  opacity: 0.45;
+  cursor: default;
+}

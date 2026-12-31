@@ -4,6 +4,7 @@ import { useAppDispatch, useAppSelector } from '../app/store'
 import { supports } from '../core/catalogue'
 import { SIDES } from '../core/types'
 import { VIEWS } from '../views'
+import { PhotoPicker } from './PhotoPicker'
 
 const { actions } = settingsSlice
 
@@ -34,6 +35,7 @@ function CodeTabs() {
 export function Toolbar() {
   const dispatch = useAppDispatch()
   const view = useAppSelector((state) => state.settings.view)
+  const few = useAppSelector((state) => state.settings.distribution === 'few')
   const sound = useAppSelector((state) => state.settings.sound)
   const code = useAppSelector((state) => state.settings.code)
   const algorithm = useAppSelector((state) => state.settings.algorithm)
@@ -50,6 +52,7 @@ export function Toolbar() {
               name="view"
               value={entry.id}
               checked={view === entry.id}
+              disabled={entry.id === 'picture' && few}
               onChange={() => dispatch(actions.viewChosen(entry.id))}
             />
             <span>{entry.label}</span>
@@ -88,6 +91,7 @@ export function Toolbar() {
         </svg>
       </button>
       {code && <CodeTabs />}
+      {view === 'picture' && <PhotoPicker />}
     </div>
   )
 }

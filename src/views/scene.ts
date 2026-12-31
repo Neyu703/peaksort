@@ -23,6 +23,8 @@ export interface Scene {
   height: number
   paint: Paint
   descending: boolean
+  /** Which generated picture the picture view shows. */
+  seed?: number
   /** A swap still on its way, from 0 (old places) to 1 (new places). */
   glide: number
   /** The finishing wave, from 0 to 1, or -1 when there is none. */
@@ -72,10 +74,6 @@ export function marked(frame: Frame): Marked {
     pivot: column(marks.pivot),
     select: column(marks.select),
   }
-}
-
-export function isTouched(marks: Marked, column: number): boolean {
-  return marks.write === column || marks.compare.includes(column) || marks.swap.includes(column)
 }
 
 /** Whether a column lies outside the part being worked on. */

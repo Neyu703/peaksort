@@ -1,6 +1,9 @@
-import { columnCount, isIdle, isTouched, MARK, marked, readColumn, type Draw, type Scene, type Surface } from './scene'
+import { columnCount, isIdle, MARK, marked, readColumn, type Draw, type Scene, type Surface } from './scene'
 
 const TURN = Math.PI * 2
+/** Swapped: a disc. Written: a square. Compared: a ring. */
+type Shape = 'disc' | 'square' | 'ring'
+
 /** More dots than this only blur into each other on a phone. */
 export const DOTS = 1600
 
@@ -41,7 +44,7 @@ export const drawDots: Draw = (surface, scene) => {
   const { x, y, radius } = geometry(scene)
   const size = Math.max(1.8, Math.min(radius / 14, (radius * TURN) / dots))
 
-  const dot = (column: number, scale: number, colour: string, alpha: number): void => {
+  const dot = (column: number, scale: number, colour: string, alpha: number, shape: Shape = 'disc'): void => {
     const { sample } = readColumn(frame, column)
     if (!sample) return
     const place = column / count
@@ -49,11 +52,23 @@ export const drawDots: Draw = (surface, scene) => {
     const apart = Math.abs(target - place)
     const distance = radius * (1 - 2 * Math.min(apart, 1 - apart))
     const angle = place * TURN - Math.PI / 2
+    const across = x + Math.cos(angle) * distance
+    const down = y + Math.sin(angle) * distance
+    const reach = size * scale
     surface.globalAlpha = alpha
     surface.fillStyle = colour
+    if (shape === 'square') {
+      surface.fillRect(across - reach, down - reach, reach * 2, reach * 2)
+      return
+    }
     surface.beginPath()
-    surface.arc(x + Math.cos(angle) * distance, y + Math.sin(angle) * distance, size * scale, 0, TURN)
-    surface.fill()
+    surface.arc(across, down, reach, 0, TURN)
+    if (shape === 'disc') surface.fill()
+    else {
+      surface.strokeStyle = colour
+      surface.lineWidth = Math.max(1.5, size * 0.7)
+      surface.stroke()
+    }
   }
 
   for (let column = 0; column < count; column += stride) {
@@ -64,7 +79,9 @@ export const drawDots: Draw = (surface, scene) => {
   }
   // Marked places come last, on top, whether or not their column has a dot of its own.
   for (let column = 0; column < count; column += 1) {
-    if (isTouched(marks, column)) dot(column, 2.2, MARK, 1)
+    if (marks.swap.includes(column)) dot(column, 2.2, MARK, 1)
+    else if (marks.write === column) dot(column, 1.8, MARK, 1, 'square')
+    else if (marks.compare.includes(column)) dot(column, 2.6, MARK, 1, 'ring')
     else if (column === marks.pivot || column === marks.select) {
       dot(column, 3, MARK, 1)
       dot(column, 1.8, '#000000', 1)
@@ -86,10 +103,14 @@ export const drawWheel: Draw = (surface, scene) => {
   for (let slice = 0; slice < slices; slice += 1) {
     const column = Math.floor((slice * count) / slices)
     const next = Math.floor(((slice + 1) * count) / slices)
-    let touched = false
+    let swapped = false
+    let written = false
+    let compared = false
     let pointed = false
     for (let at = column; at < next; at += 1) {
-      touched ||= isTouched(marks, at)
+      swapped ||= marks.swap.includes(at)
+      written ||= marks.write === at
+      compared ||= marks.compare.includes(at)
       pointed ||= at === marks.pivot || at === marks.select
     }
     const { sample } = readColumn(frame, column)
@@ -100,11 +121,25 @@ export const drawWheel: Draw = (surface, scene) => {
     const warmth = Math.max(frame.heat[column]!, wake(scene, slice / slices))
 
     surface.globalAlpha = isIdle(frame, column) ? 0.35 : 1
-    surface.fillStyle = touched ? MARK : paint(sample)
+    surface.fillStyle = swapped ? MARK : paint(sample)
     surface.beginPath()
-    surface.arc(x, y, touched ? radius * 1.04 : reach, from, to)
+    surface.arc(x, y, swapped ? radius * 1.04 : reach, from, to)
     surface.arc(x, y, radius * 0.12, to, from, true)
     surface.fill()
+    // Compared sticks out beyond the rim, written sits in the hole in the middle.
+    for (const [on, inner, outer] of [
+      [compared, 1.01, 1.1],
+      [written, 0.02, 0.12],
+    ] as const) {
+      if (!on) continue
+      surface.globalAlpha = 1
+      surface.fillStyle = MARK
+      surface.beginPath()
+      // Slices are hair thin: the mark is a little wider, or nobody sees it.
+      surface.arc(x, y, radius * outer, from - 0.02, to + 0.02)
+      surface.arc(x, y, radius * inner, to + 0.02, from - 0.02, true)
+      surface.fill()
+    }
     if (pointed || warmth > 0) {
       surface.globalAlpha = pointed ? 1 : warmth * 0.6
       surface.fillStyle = MARK
