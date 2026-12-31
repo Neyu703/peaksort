@@ -133,7 +133,7 @@ describe('dots', () => {
       }),
     )
     expect(calls.filter((call) => call.colour === '#000000')).toHaveLength(1)
-    expect(calls.some((call) => call.alpha === 0.35)).toBe(true)
+    expect(calls.some((call) => call.alpha === 0.55)).toBe(true)
     expect(calls.some((call) => call.alpha === 0.8)).toBe(true)
   })
 
@@ -159,7 +159,7 @@ describe('wheel', () => {
       sweep: 0.9,
     })
     expect(white(calls).length).toBeGreaterThan(2)
-    expect(calls.some((call) => call.alpha === 0.35)).toBe(true)
+    expect(calls.some((call) => call.alpha === 0.55)).toBe(true)
     expect(draw(drawWheel, frame([1, 2, 3, 4]), { sweep: 0.2 }).some((call) => call.alpha < 0.6)).toBe(true)
   })
 
