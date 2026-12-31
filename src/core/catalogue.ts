@@ -109,7 +109,7 @@ export const DISTRIBUTIONS: readonly { id: Distribution; label: string }[] = [
 ]
 
 export const MODES: readonly { id: Mode; label: string; note: string }[] = [
-  { id: 'race', label: 'Race', note: 'Full speed with snapshots. Only sorting is timed.' },
+  { id: 'race', label: 'Race', note: 'Both are timed at full speed, then played back side by side.' },
   { id: 'measure', label: 'Measure', note: 'No animation: repeats for half a second and averages.' },
   { id: 'step', label: 'Step', note: 'Same number of steps per second on both sides.' },
 ]

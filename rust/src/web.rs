@@ -64,6 +64,7 @@ impl Job {
         algorithm,
         seed,
         descending,
+        tick: 0,
       },
       input: generate(length, distribution, seed),
     })
@@ -78,9 +79,10 @@ impl Job {
   }
 
   /// `[comparisons, writes, elapsed, runs, sorted]`, with counts of -1 for the built-in sort.
-  pub fn run(&self, host: &JsHost, budget: f64) -> Float64Array {
+  pub fn run(&self, host: &JsHost, budget: f64, tick: u32) -> Float64Array {
     let mut host = host;
-    let outcome = run(self.task, &self.input, budget, &mut host);
+    let task = Task { tick, ..self.task };
+    let outcome = run(task, &self.input, budget, &mut host);
     let (comparisons, writes) = outcome
       .counts
       .map_or((-1.0, -1.0), |(c, w)| (c as f64, w as f64));

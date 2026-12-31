@@ -14,8 +14,8 @@ export function formatTime(milliseconds: number | null): string {
   if (milliseconds >= 10_000) return `${(milliseconds / 1000).toFixed(1)} s`
   if (milliseconds >= 1000) return `${(milliseconds / 1000).toFixed(2)} s`
   if (milliseconds >= 10) return `${milliseconds.toFixed(0)} ms`
-  if (milliseconds >= 0.1) return `${milliseconds.toFixed(1)} ms`
-  return '< 0.1 ms'
+  if (milliseconds >= 1) return `${milliseconds.toFixed(1)} ms`
+  return `${Math.round(milliseconds * 1000)} µs`
 }
 
 /** Below this a single run is mostly clock granularity: browsers round to as much as 1 ms. */

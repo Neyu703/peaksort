@@ -3,6 +3,7 @@ import { Provider } from 'react-redux'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { asColumns, clearFrame, showFrame, trailFrame } from '../src/app/frames'
 import { NO_MARKS } from '../src/app/replay'
+import { commands } from '../src/app/commands'
 import { raceSlice } from '../src/app/race'
 import { settingsSlice } from '../src/app/settings'
 import { App } from '../src/ui/App'
@@ -89,13 +90,13 @@ describe('app', () => {
       app.prepared('python')
     })
     fireEvent.click(button('Start race'))
-    expect(screen.getAllByText('Sorting')).toHaveLength(2)
+    expect(screen.getAllByText('Measuring')).toHaveLength(2)
     expect(screen.getByText(/Stop the run to change/)).toBeTruthy()
     fireEvent.click(button('Stop'))
     act(() => {
       for (const side of ['rust', 'python'] as const) {
         app.ready(side)
-        app.prepared(side)
+        app.prepared(side, undefined, true)
       }
     })
     fireEvent.click(button('Start race'))
@@ -103,6 +104,17 @@ describe('app', () => {
       app.done('rust', 10)
       app.done('python', 420)
     })
+    expect(screen.getByText('Slow motion 400×')).toBeTruthy()
+    act(() => {
+      app.store.dispatch(commands.tick(6000))
+    })
+    expect(screen.getByText('fast-forwarding')).toBeTruthy()
+    fireEvent.click(button('Skip'))
+    fireEvent.change(screen.getByLabelText('Replay speed'), { target: { value: 'slow' } })
+    expect(app.store.getState().settings.pace).toBe('slow')
+    fireEvent.click(button('Watch again'))
+    expect(screen.getByText('Slow motion 800×')).toBeTruthy()
+    fireEvent.click(button('Skip'))
     expect(screen.getByText('Rust was 42× faster')).toBeTruthy()
     expect(screen.getByText('Both did exactly the same work.')).toBeTruthy()
     expect(button('Run again')).toBeTruthy()
@@ -166,6 +178,10 @@ describe('app', () => {
       app.prepared('rust')
     })
     expect(button('Start measuring').disabled).toBe(false)
+    act(() => {
+      app.store.dispatch(raceSlice.actions.recorded(true))
+    })
+    expect(button('Watch replay')).toBeTruthy()
   })
 
   it('shows an error with a way out', () => {

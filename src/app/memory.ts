@@ -12,6 +12,7 @@ export function recall(storage: Storage | undefined): Settings {
     const kept = stored as Partial<Record<(typeof REMEMBERED)[number], unknown>>
     if (['dots', 'bars', 'wheel', 'picture'].includes(kept.view as string))
       settings.view = kept.view as Settings['view']
+    if (kept.pace === 'slow' || kept.pace === 'normal' || kept.pace === 'real') settings.pace = kept.pace
     if (kept.colouring === 'calm' || kept.colouring === 'rainbow') settings.colouring = kept.colouring
     if (typeof kept.sound === 'boolean') settings.sound = kept.sound
     if (typeof kept.volume === 'number' && kept.volume >= 0 && kept.volume <= 1) settings.volume = kept.volume

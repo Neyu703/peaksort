@@ -9,7 +9,8 @@ export interface Trace {
 export type ToWorker =
   | { type: 'init'; base: string }
   | { type: 'prepare'; id: number; config: Config; trace: boolean }
-  | { type: 'go'; id: number; live: boolean; budget: number }
+  /** `tick` is the number of operations between two snapshots, 0 for a run without any. */
+  | { type: 'go'; id: number; tick: number; budget: number }
 
 export interface Progress {
   columns: Uint32Array

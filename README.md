@@ -7,7 +7,9 @@ Rust on top, Python below, each on its own copy.
 
 ## What you can do
 
-- **Race**: both run at full speed, with a picture about 30 times a second.
+- **Race**: both are timed at full speed, then played back side by side on one time scale, in
+  slow motion where the real run is over in a blink. The faster side shows for about four seconds
+  (or eight, or its real time), after that the slower one fast-forwards.
 - **Measure**: no animation. Each side repeats the sort for half a second and shows the average.
 - **Step**: up to 1,024 values, the same number of steps per second on both sides.
 - Four views (circle, bars, wheel, picture), rainbow colours by value, sound, ascending or descending.
@@ -30,6 +32,9 @@ It can be added to the home screen and works offline after the first visit.
   counted operation is a method call. The factor is for code written like this, not a general one.
 - Python here is CPython compiled to WebAssembly (Pyodide), which is slower than CPython installed
   on the same machine.
+- The playback never changes the measured times. Inputs up to 1,024 values are replayed step by
+  step and timed like a measurement; larger ones are replayed from pictures taken during the run,
+  with the clock stopped for each.
 - A first run also pays for the browser compiling the WebAssembly, so **Race** shows Rust somewhat
   slower than **Measure** does. Use Measure for numbers.
 

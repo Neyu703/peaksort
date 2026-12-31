@@ -1,6 +1,6 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
 import type { Side } from '../core/types'
-import type { Done, Progress } from '../worker/protocol'
+import type { Done } from '../worker/protocol'
 
 export type Status = 'loading' | 'preparing' | 'ready' | 'running' | 'done' | 'failed'
 
@@ -22,6 +22,16 @@ export interface Race {
   active: boolean
   position: number
   playing: boolean
+  /** The measured runs being played back, or `null`. */
+  show: Show | null
+  /** There are two finished runs that can be watched (again). */
+  watchable: boolean
+}
+
+export interface Show {
+  /** Milliseconds on screen per measured millisecond. */
+  scale: number
+  hurried: Record<Side, boolean>
 }
 
 const lane: Lane = {
@@ -35,7 +45,14 @@ const lane: Lane = {
   steps: 0,
 }
 
-export const initialRace: Race = { lanes: { rust: lane, python: lane }, active: false, position: 0, playing: false }
+export const initialRace: Race = {
+  lanes: { rust: lane, python: lane },
+  active: false,
+  position: 0,
+  playing: false,
+  show: null,
+  watchable: false,
+}
 
 function reset(target: Lane): void {
   Object.assign(target, { error: '', comparisons: null, writes: null, elapsed: null, runs: 1, steps: 0 })
@@ -64,13 +81,41 @@ export const raceSlice = createSlice({
     },
     started(state) {
       state.active = true
+      state.watchable = false
+    },
+    /** Playback begins: the sides taking part go back to the start of their runs. */
+    showing(state, { payload }: PayloadAction<{ scale: number; sides: Side[] }>) {
+      state.active = true
+      state.playing = true
+      state.show = { scale: payload.scale, hurried: { rust: false, python: false } }
+      for (const side of payload.sides) {
+        const target = state.lanes[side]
+        Object.assign(target, { status: 'running', elapsed: 0 })
+        if (target.comparisons !== null) Object.assign(target, { comparisons: 0, writes: 0 })
+      }
+    },
+    shown(
+      state,
+      {
+        payload,
+      }: PayloadAction<{
+        side: Side
+        hurried: boolean
+        elapsed: number
+        comparisons: number | null
+        writes: number | null
+      }>,
+    ) {
+      const { side, hurried, ...progress } = payload
+      Object.assign(state.lanes[side], progress)
+      if (state.show) state.show.hurried[side] = hurried
     },
     running(state, { payload }: PayloadAction<Side>) {
       const target = state.lanes[payload]
       reset(target)
       Object.assign(target, { status: 'running', comparisons: 0, writes: 0, elapsed: 0 })
     },
-    progressed(state, { payload }: PayloadAction<{ side: Side } & Omit<Progress, 'columns'>>) {
+    progressed(state, { payload }: PayloadAction<{ side: Side } & Pick<Done, 'comparisons' | 'writes' | 'elapsed'>>) {
       const { side, ...progress } = payload
       Object.assign(state.lanes[side], progress)
     },
@@ -88,6 +133,10 @@ export const raceSlice = createSlice({
     stopped(state) {
       state.active = false
       state.playing = false
+      state.show = null
+    },
+    recorded(state, { payload }: PayloadAction<boolean>) {
+      state.watchable = payload
     },
     played(state, { payload }: PayloadAction<boolean>) {
       state.playing = payload

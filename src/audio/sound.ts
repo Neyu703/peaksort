@@ -105,7 +105,7 @@ export function createSynth(
     for (const side of SIDES) {
       const lane = state.race.lanes[side]
       const earlier = before.race.lanes[side]
-      const raced = lane.status === 'done' && earlier.status === 'running' && state.settings.mode === 'race'
+      const raced = lane.status === 'done' && earlier.status === 'running' && before.race.show !== null
       const stepped = lane.steps > 0 && state.race.position >= lane.steps && before.race.position < lane.steps
       if (raced || stepped) finale(side)
     }

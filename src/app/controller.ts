@@ -1,14 +1,22 @@
+import { TRACE_LIMIT } from '../core/catalogue'
 import { SIDES, type Config, type Side } from '../core/types'
-import type { FromWorker, ToWorker, Trace } from '../worker/protocol'
-import { asColumns, clearFrame, showFrame, trailFrame } from './frames'
+import type { Done, FromWorker, Progress, ToWorker, Trace } from '../worker/protocol'
+import { asColumns, clearFrame, showFrame } from './frames'
 import { createReplay, type Replay } from './replay'
 import { raceSlice, totalSteps } from './race'
+import { keep, snapshotRecording, traceRecording, type Recording } from './recording'
+import { createSchedule, type Schedule } from './schedule'
 import type { Settings } from './settings'
 import type { AppStore } from './store'
 
 /** Measure mode repeats a run until this much sorting time has passed. */
 export const MEASURE_MS = 500
 export const SHOW_SECONDS = 8
+
+/** How often a run too large to trace is interrupted for a snapshot, in operations. */
+export function snapshotTick(length: number): number {
+  return length >= 500_000 ? Math.floor(length / 2) : Math.max(100, Math.floor(length / 20))
+}
 
 export interface Link {
   send: (message: ToWorker) => void
@@ -25,14 +33,28 @@ interface Channel {
   /** The job it has prepared, or 0. */
   has: number
   busy: boolean
+  /** The step-mode replay. */
   replay: Replay | null
+  /** It is sorting right now and cannot hear anything. */
+  sorting: boolean
+  /** The prepared data, its trace if it is small enough, and what a run of it gave. */
+  columns: Uint32Array
+  trace: Trace | null
+  snapshots: Progress[]
+  result: Done | null
+  recording: Recording | null
+  /** The run under way only records: its times do not replace the measured ones. */
+  again: boolean
 }
 
 export interface Controller {
   /** Spawns both workers and follows the settings. */
   open: () => void
   start: () => void
+  /** Stops a run that is being measured, or skips to the end of the playback. */
   stop: () => void
+  /** Plays the measured runs back, once more or for the first time after measuring. */
+  watch: () => void
   retry: (side: Side) => void
   play: () => void
   pause: () => void
@@ -49,6 +71,7 @@ export function createController(store: AppStore, connect: Connect, base: string
   let settings: Settings = store.getState().settings
   let starting = new Set<Side>()
   let due = 0
+  let show: { schedule: Schedule; clock: number; sides: Set<Side> } | null = null
 
   function spawn(side: Side): void {
     channels.get(side)?.link.close()
@@ -57,7 +80,21 @@ export function createController(store: AppStore, connect: Connect, base: string
       (message) => receive(side, channel, message),
       (reason) => crash(side, channel, reason),
     )
-    const channel: Channel = { link, ready: false, asked: 0, has: 0, busy: false, replay: null }
+    const channel: Channel = {
+      link,
+      ready: false,
+      asked: 0,
+      has: 0,
+      busy: false,
+      replay: null,
+      sorting: false,
+      columns: new Uint32Array(),
+      trace: null,
+      snapshots: [],
+      result: null,
+      recording: null,
+      again: false,
+    }
     channels.set(side, channel)
     store.dispatch(actions.loading(side))
     link.send({ type: 'init', base })
@@ -68,13 +105,22 @@ export function createController(store: AppStore, connect: Connect, base: string
     return { algorithm, length, distribution, seed, descending }
   }
 
+  /** Small inputs are played back from their real steps. */
+  function traceable(): boolean {
+    return settings.mode === 'step' || (settings.length <= TRACE_LIMIT && settings.algorithm !== 'builtin')
+  }
+
+  function forget(channel: Channel): void {
+    Object.assign(channel, { replay: null, trace: null, snapshots: [], result: null, recording: null, again: false })
+  }
+
   function prepare(side: Side, channel: Channel): void {
     if (!channel.ready || channel.busy || channel.asked === wanted) return
     channel.asked = wanted
     channel.busy = true
-    channel.replay = null
+    forget(channel)
     store.dispatch(actions.preparing(side))
-    channel.link.send({ type: 'prepare', id: wanted, config: config(), trace: settings.mode === 'step' })
+    channel.link.send({ type: 'prepare', id: wanted, config: config(), trace: traceable() })
   }
 
   /** New data: everything on screen belongs to the old one. */
@@ -82,11 +128,13 @@ export function createController(store: AppStore, connect: Connect, base: string
     wanted += 1
     starting = new Set()
     due = 0
+    show = null
     store.dispatch(actions.stopped())
+    store.dispatch(actions.recorded(false))
     store.dispatch(actions.moved({ position: 0, counts: {} }))
     for (const [side, channel] of channels) {
       clearFrame(side)
-      channel.replay = null
+      forget(channel)
       prepare(side, channel)
     }
   }
@@ -98,20 +146,85 @@ export function createController(store: AppStore, connect: Connect, base: string
     for (const side of loaded) {
       const channel = channels.get(side)!
       starting.delete(side)
-      channel.busy = true
+      channel.busy = channel.sorting = true
+      channel.snapshots = []
+      channel.result = channel.recording = null
+      channel.again = false
       store.dispatch(actions.running(side))
-      const live = settings.mode === 'race'
-      channel.link.send({ type: 'go', id: wanted, live, budget: live ? 0 : MEASURE_MS })
+      // A traced run has its pictures already, so it can be timed like a measurement.
+      const timed = settings.mode === 'measure' || channel.trace !== null
+      channel.link.send({
+        type: 'go',
+        id: wanted,
+        tick: timed ? 0 : snapshotTick(settings.length),
+        budget: timed ? MEASURE_MS : 0,
+      })
     }
   }
 
+  /** After each answer: once nothing is left to wait for, play the race back or stop. */
   function settle(): void {
-    const { lanes, active } = store.getState().race
-    const pending = SIDES.some((side) => starting.has(side) || lanes[side].status === 'running')
-    if (active && settings.mode !== 'step' && !pending) store.dispatch(actions.stopped())
+    const { active, show: playing } = store.getState().race
+    if (!active || playing || settings.mode === 'step') return
+    if (starting.size || [...channels.values()].some((channel) => channel.sorting)) return
+    const results = [...channels.values()].filter((channel) => channel.result)
+    store.dispatch(actions.recorded(results.length > 0))
+    const fresh = results.some((channel) => !channel.again)
+    if (results.length && (settings.mode === 'race' || !fresh)) play()
+    else store.dispatch(actions.stopped())
   }
 
-  function show(side: Side, replay: Replay): void {
+  function record(side: Side, channel: Channel): Recording | null {
+    const { result, trace, snapshots, columns } = channel
+    if (!result) return null
+    if (trace) return traceRecording(side, trace, result)
+    return snapshotRecording(side, columns, snapshots, settings.length, result)
+  }
+
+  function play(): void {
+    const sides = new Set<Side>()
+    const times: Partial<Record<Side, number>> = {}
+    for (const [side, channel] of channels) {
+      channel.recording ??= record(side, channel)
+      if (!channel.recording) continue
+      sides.add(side)
+      times[side] = channel.result!.elapsed
+    }
+    show = { schedule: createSchedule(times, settings.pace), clock: 0, sides }
+    store.dispatch(actions.showing({ scale: show.schedule.scale, sides: [...sides] }))
+    for (const side of sides) channels.get(side)!.recording!.show(0)
+  }
+
+  function advance(milliseconds: number): void {
+    const current = show!
+    current.clock += milliseconds
+    for (const side of current.sides) {
+      const channel = channels.get(side)!
+      const { share, hurried } = current.schedule.at(side, current.clock)
+      const result = channel.result!
+      const counts = channel.recording!.show(share)
+      const { comparisons, writes } = counts
+      store.dispatch(actions.shown({ side, hurried, elapsed: share * result.elapsed, comparisons, writes }))
+      if (share < 1) continue
+      current.sides.delete(side)
+      const { elapsed, runs, sorted } = result
+      store.dispatch(
+        actions.finished({
+          side,
+          comparisons: result.comparisons,
+          writes: result.writes,
+          elapsed,
+          runs,
+          sorted,
+        }),
+      )
+    }
+    if (current.sides.size) return
+    show = null
+    store.dispatch(actions.stopped())
+  }
+
+  function draw(side: Side, replay: Replay): void {
     const { values, marks, sorted, last } = replay
     showFrame(side, asColumns(values), values.length, { marks: { ...marks }, sorted, last })
   }
@@ -123,17 +236,19 @@ export function createController(store: AppStore, connect: Connect, base: string
       const { replay } = channel
       if (!replay) continue
       replay.seek(target)
-      show(side, replay)
+      draw(side, replay)
       counts[side] = { comparisons: replay.comparisons, writes: replay.writes }
     }
     store.dispatch(actions.moved({ position: Math.floor(target), counts }))
   }
 
   function prepared(side: Side, channel: Channel, columns: Uint32Array, trace: Trace | null): void {
-    if (trace) {
+    channel.columns = columns
+    channel.trace = trace
+    if (trace && settings.mode === 'step') {
       channel.replay = createReplay(trace)
       channel.replay.seek(store.getState().race.position)
-      show(side, channel.replay)
+      draw(side, channel.replay)
     } else {
       showFrame(side, columns, settings.length)
     }
@@ -152,7 +267,7 @@ export function createController(store: AppStore, connect: Connect, base: string
       return
     }
     if (message.type === 'failed') {
-      channel.busy = false
+      channel.busy = channel.sorting = false
       if (message.id === null || message.id === wanted) {
         starting.delete(side)
         store.dispatch(actions.failed({ side, message: message.message }))
@@ -161,7 +276,7 @@ export function createController(store: AppStore, connect: Connect, base: string
       } else prepare(side, channel)
       return
     }
-    if (message.type !== 'frame') channel.busy = false
+    if (message.type !== 'frame') channel.busy = channel.sorting = false
     if (message.id !== wanted) {
       prepare(side, channel)
       return
@@ -171,19 +286,37 @@ export function createController(store: AppStore, connect: Connect, base: string
       prepared(side, channel, message.columns, message.trace)
     } else if (message.type === 'frame') {
       const { columns, comparisons, writes, elapsed } = message
-      trailFrame(side, columns, settings.length)
-      store.dispatch(actions.progressed({ side, comparisons, writes, elapsed }))
+      if (settings.mode === 'measure' && !channel.again) {
+        showFrame(side, columns, settings.length)
+      } else {
+        channel.snapshots = keep(channel.snapshots, { columns, comparisons, writes, elapsed })
+      }
+      // While measuring, only the numbers move: the pictures are shown afterwards.
+      if (!channel.again) store.dispatch(actions.progressed({ side, comparisons, writes, elapsed }))
     } else {
-      const { comparisons, writes, elapsed, runs, sorted } = message
-      store.dispatch(actions.finished({ side, comparisons, writes, elapsed, runs, sorted }))
-      settle()
+      finish(side, channel, message)
     }
+  }
+
+  function finish(side: Side, channel: Channel, done: Done): void {
+    const { comparisons, writes, elapsed, runs, sorted } = done
+    if (channel.again && channel.result) {
+      channel.recording = record(side, channel)
+    } else if (sorted) {
+      channel.result = { comparisons, writes, elapsed, runs, sorted }
+      // In a race the lane stays unfinished until it has been played back.
+      if (settings.mode === 'race') store.dispatch(actions.progressed({ side, comparisons, writes, elapsed }))
+      else store.dispatch(actions.finished({ side, ...channel.result }))
+    } else {
+      store.dispatch(actions.finished({ side, comparisons, writes, elapsed, runs, sorted }))
+    }
+    settle()
   }
 
   function crash(side: Side, channel: Channel, reason: string): void {
     if (channels.get(side) !== channel) return
     channel.ready = false
-    channel.busy = false
+    channel.busy = channel.sorting = false
     starting.delete(side)
     store.dispatch(actions.failed({ side, message: reason }))
     release()
@@ -200,11 +333,13 @@ export function createController(store: AppStore, connect: Connect, base: string
         const fresh = (['algorithm', 'length', 'distribution', 'seed', 'descending', 'mode'] as const).some(
           (key) => next[key] !== settings[key],
         )
+        const repaced = next.pace !== settings.pace
         settings = next
+        if (repaced && show) play()
         if (fresh) {
           // A worker that is still sorting old data cannot hear anything: replace it.
           for (const [side, channel] of channels) {
-            if (store.getState().race.lanes[side].status === 'running') spawn(side)
+            if (channel.sorting) spawn(side)
             else channel.asked = 0
           }
           renew()
@@ -219,10 +354,39 @@ export function createController(store: AppStore, connect: Connect, base: string
       release()
     },
     stop() {
+      if (show) {
+        advance(Infinity)
+        return
+      }
       starting = new Set()
-      const sorting = SIDES.filter((side) => store.getState().race.lanes[side].status === 'running')
-      for (const side of sorting) spawn(side)
+      for (const [side, channel] of channels) {
+        if (channel.sorting) spawn(side)
+        // A side that was done measuring keeps its result.
+        else if (channel.result && store.getState().race.lanes[side].status === 'running') {
+          store.dispatch(actions.finished({ side, ...channel.result }))
+        }
+      }
       store.dispatch(actions.stopped())
+    },
+    watch() {
+      if (!store.getState().race.watchable || store.getState().race.active) return
+      const missing = [...channels].filter(
+        ([, channel]) => channel.result && !channel.trace && !channel.snapshots.length,
+      )
+      if (!missing.length) {
+        play()
+        return
+      }
+      // Measuring takes no pictures: sort once more to get them, and keep the measured times.
+      store.dispatch(actions.started())
+      for (const [side, channel] of missing) {
+        channel.again = true
+        channel.busy = channel.sorting = true
+        channel.snapshots = []
+        store.dispatch(actions.running(side))
+        store.dispatch(actions.progressed({ side, ...channel.result!, comparisons: 0, writes: 0 }))
+        channel.link.send({ type: 'go', id: wanted, tick: snapshotTick(settings.length), budget: 0 })
+      }
     },
     retry(side) {
       spawn(side)
@@ -246,6 +410,10 @@ export function createController(store: AppStore, connect: Connect, base: string
       move(0)
     },
     tick(milliseconds) {
+      if (show) {
+        advance(milliseconds)
+        return
+      }
       const { race } = store.getState()
       if (!race.playing) return
       // Speed 0 means: fit the whole run into the same few seconds.

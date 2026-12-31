@@ -39,6 +39,7 @@ def silent(values: list[int], comparisons: int, writes: int) -> None:
 class Tracker:
   __slots__ = (
     "_countdown",
+    "_interval",
     "_observer",
     "comparisons",
     "descending",
@@ -47,14 +48,16 @@ class Tracker:
     "writes",
   )
 
-  def __init__(self, values: list[int], observer: Observer = silent) -> None:
+  def __init__(self, values: list[int], observer: Observer = silent, interval: int = 0) -> None:
     self.values = values
     self.descending = False
     self.comparisons = 0
     self.writes = 0
     self.trace: list[int] | None = None
     self._observer = observer
-    self._countdown = TICK
+    # 0 means `TICK`; read here so that a test can change it.
+    self._interval = interval or TICK
+    self._countdown = self._interval
 
   def less(self, x: int, y: int, i: int, j: int) -> bool:
     """Whether `x` belongs before `y`. `i` and `j` only say which positions to highlight."""
@@ -114,5 +117,5 @@ class Tracker:
       self.trace.extend((kind, _caller_line(), a, b, 0, 0))
 
   def _tick(self) -> None:
-    self._countdown += TICK
+    self._countdown += self._interval
     self._observer(self.values, self.comparisons, self.writes)

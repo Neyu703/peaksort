@@ -59,6 +59,8 @@ pub struct Task {
   pub algorithm: Algorithm,
   pub seed: u32,
   pub descending: bool,
+  /// Counted operations between two chances for a snapshot, 0 for `TICK`.
+  pub tick: u32,
 }
 
 /// Sorts fresh copies of `input` until at least `budget` milliseconds have passed, at least once.
@@ -67,6 +69,7 @@ pub fn run<H: Host>(task: Task, input: &[u32], budget: f64, host: &mut H) -> Out
     algorithm,
     seed,
     descending,
+    tick,
   } = task;
   let mut values = input.to_vec();
   let mut runs = 0;
@@ -84,6 +87,9 @@ pub fn run<H: Host>(task: Task, input: &[u32], budget: f64, host: &mut H) -> Out
       let mut observer = Snapshots(host);
       let mut tracker = Tracker::new(&mut values, &mut observer);
       tracker.descending = descending;
+      if tick > 0 {
+        tracker.every(i64::from(tick));
+      }
       sort(algorithm, &mut tracker, seed);
       Some((tracker.comparisons, tracker.writes))
     };

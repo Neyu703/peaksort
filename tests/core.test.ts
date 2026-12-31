@@ -35,7 +35,7 @@ describe('format', () => {
       '1.50 s',
       '42 ms',
       '3.3 ms',
-      '< 0.1 ms',
+      '10 µs',
     ])
     expect([formatFactor(3.25), formatFactor(41.7)]).toEqual(['3.3×', '42×'])
   })

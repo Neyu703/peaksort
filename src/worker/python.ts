@@ -10,7 +10,7 @@ export interface Proxy {
 interface PyJob {
   values: () => Proxy
   columns: () => Proxy
-  run: (host: Host, budget: number) => Proxy
+  run: (host: Host, budget: number, tick: number) => Proxy
   trace: () => Proxy
   destroy: () => void
 }
@@ -52,7 +52,7 @@ function wrap(job: PyJob): Job {
   return {
     values: () => take(job.values(), uints),
     columns: () => take(job.columns(), uints),
-    run: (host, budget) => take(job.run(host, budget), numbers),
+    run: (host, budget, tick) => take(job.run(host, budget, tick), numbers),
     trace: () => take(job.trace(), ints),
     free: () => job.destroy(),
   }

@@ -186,6 +186,11 @@ input[type='text'] {
     flex: 1 1 8rem;
   }
 
+  // Beside the main button: the same height, so the row is level.
+  > .button {
+    min-height: 52px;
+  }
+
   &__speed {
     display: flex;
     flex: 1 0 100%;

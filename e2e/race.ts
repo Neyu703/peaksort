@@ -59,10 +59,12 @@ try {
     page.on('console', (message: ConsoleMessage) => message.type() === 'error' && errors.push(message.text()))
     page.on('pageerror', (error: Error) => errors.push(error.message))
     await page.goto(url)
+    await page.getByRole('button', { name: 'Skip' }).waitFor({ timeout: 120_000 })
+    await page.waitForTimeout(1500)
+    await page.screenshot({ path: `${shots}/${name}-playback.png` })
     await ready(page)
-    await page.screenshot({ path: `${shots}/${name}-ready.png` })
-    const verdict = await race(page, 'Start race')
-    console.log(name, 'quick 100k:', verdict)
+    const verdict = await race(page, 'Watch again')
+    console.log(name, 'quick 1024:', verdict)
     check(verdict.includes('same work'), `${name}: no matching work in "${verdict}"`)
     await page.screenshot({ path: `${shots}/${name}-done.png` })
     const overflow = await page.evaluate(() => [
@@ -91,6 +93,8 @@ try {
 
   await page.getByRole('radio', { name: 'Race' }).check()
   await page.selectOption('#algorithm', 'insertion')
+  // The slider's last place: 10,000 values, long enough to be stopped.
+  await page.locator('#length').press('End')
   await ready(page)
   await page.getByRole('button', { name: 'Start race' }).click()
   await page.waitForTimeout(1500)

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { commands } from '../app/commands'
 import { totalSteps } from '../app/race'
+import type { Pace } from '../app/schedule'
 import { MAX_SEED, settingsSlice, SPEEDS } from '../app/settings'
 import { useAppDispatch, useAppSelector } from '../app/store'
 import { ALGORITHMS, DISTRIBUTIONS, info, lengthsFor, MODES, supports } from '../core/catalogue'
@@ -64,6 +65,9 @@ export function Transport() {
   const position = useAppSelector((state) => state.race.position)
   const total = useAppSelector((state) => totalSteps(state.race))
   const { rust, python } = useAppSelector((state) => state.race.lanes)
+  const pace = useAppSelector((state) => state.settings.pace)
+  const show = useAppSelector((state) => state.race.show)
+  const watchable = useAppSelector((state) => state.race.watchable)
 
   if (mode === 'step') {
     const over = total > 0 && position >= total
@@ -104,7 +108,7 @@ export function Transport() {
     <div className="transport">
       {active ? (
         <button type="button" className="button button--primary" onClick={() => dispatch(commands.stop())}>
-          Stop
+          {show ? 'Skip' : 'Stop'}
         </button>
       ) : (
         <button
@@ -116,6 +120,19 @@ export function Transport() {
           {ran ? 'Run again' : mode === 'race' ? 'Start race' : 'Start measuring'}
         </button>
       )}
+      {watchable && !active && (
+        <button type="button" className="button" onClick={() => dispatch(commands.watch())}>
+          {mode === 'race' ? 'Watch again' : 'Watch replay'}
+        </button>
+      )}
+      <label className="transport__speed">
+        <span>Replay speed</span>
+        <select value={pace} onChange={(event) => dispatch(actions.paceChosen(event.target.value as Pace))}>
+          <option value="slow">Slow</option>
+          <option value="normal">Normal</option>
+          <option value="real">Real</option>
+        </select>
+      </label>
     </div>
   )
 }

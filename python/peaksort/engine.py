@@ -58,7 +58,7 @@ class Job:
   def columns(self) -> "array[int]":
     return columns(self.input)
 
-  def run(self, host: Host, budget: float) -> list[float]:
+  def run(self, host: Host, budget: float, tick: int = 0) -> list[float]:
     """Sorts fresh copies until `budget` milliseconds have passed, at least once.
 
     Returns `[comparisons, writes, elapsed, runs, sorted]`, with counts of -1 for the built-in sort.
@@ -75,7 +75,7 @@ class Job:
       if self.algorithm == "builtin":
         values.sort(reverse=self.descending)
       else:
-        tracker = Tracker(values, observe)
+        tracker = Tracker(values, observe, tick)
         tracker.descending = self.descending
         sort(self.algorithm, tracker, self.seed)
         comparisons, writes = tracker.comparisons, tracker.writes

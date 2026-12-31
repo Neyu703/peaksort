@@ -143,6 +143,7 @@ describe('synth', () => {
     synth.unlock()
     const { actions } = raceSlice
     store.dispatch(actions.running('rust'))
+    store.dispatch(actions.showing({ scale: 1, sides: ['rust'] }))
     store.dispatch(actions.finished({ side: 'rust', comparisons: 1, writes: 1, elapsed: 1, runs: 1, sorted: true }))
     expect(started).toHaveLength(16)
     store.dispatch(settingsSlice.actions.modeChosen('step'))
@@ -163,7 +164,7 @@ describe('memory', () => {
   const storage = (value: string | null): Storage => ({ getItem: () => value, setItem }) as unknown as Storage
 
   it('brings back what was chosen, and nothing odd', () => {
-    expect(recall(storage('{"view":"bars","colouring":"calm","sound":false,"volume":1}'))).toMatchObject({
+    expect(recall(storage('{"view":"bars","pace":"slow","colouring":"calm","sound":false,"volume":1}'))).toMatchObject({
       view: 'bars',
       colouring: 'calm',
       sound: false,

@@ -1,5 +1,6 @@
 import { useAppSelector } from '../app/store'
 import { MODES } from '../core/catalogue'
+import { describeScale } from '../app/schedule'
 import { factor, formatCount, formatFactor, formatTime } from '../core/format'
 
 /** The result line between the lanes and the controls, also read out by screen readers. */
@@ -7,11 +8,15 @@ export function Verdict() {
   const { rust, python } = useAppSelector((state) => state.race.lanes)
   const mode = useAppSelector((state) => state.settings.mode)
   const position = useAppSelector((state) => state.race.position)
+  const show = useAppSelector((state) => state.race.show)
 
   let headline = ''
   let detail = MODES.find((entry) => entry.id === mode)!.note
 
-  if (mode === 'step') {
+  if (show) {
+    headline = describeScale(show.scale)
+    detail = 'Both were measured first; this is the playback.'
+  } else if (mode === 'step') {
     const steps = Math.max(rust.steps, python.steps)
     if (steps > 0 && position >= steps) {
       headline = 'Both sorted'
@@ -28,7 +33,7 @@ export function Verdict() {
           : 'Warning: the work differs.'
     if (times === null) {
       headline = 'Rust was too quick to time'
-      detail = `Python took ${formatTime(python.elapsed)}. ${mode === 'race' ? 'Use Measure or more values.' : work}`
+      detail = `Python took ${formatTime(python.elapsed)}. ${mode === 'race' && rust.runs === 1 ? 'Use Measure or more values.' : work}`
     } else {
       headline = times >= 1 ? `Rust was ${formatFactor(times)} faster` : `Python was ${formatFactor(1 / times)} faster`
       detail = work

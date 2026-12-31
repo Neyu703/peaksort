@@ -45,6 +45,18 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 )
 
+// The first screen should show sorting: race once by itself, unless something was touched first.
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  const chosen = store.getState().settings
+  const unsubscribe = store.subscribe(() => {
+    const { race, settings } = store.getState()
+    const untouched = settings === chosen && !race.active
+    if (untouched && Object.values(race.lanes).some((lane) => lane.status !== 'ready')) return
+    unsubscribe()
+    if (untouched) services.controller!.start()
+  })
+}
+
 // Only once Python has arrived: the service worker then finds its 12 MB in the HTTP cache
 // instead of downloading them a second time alongside.
 if (import.meta.env.PROD) {

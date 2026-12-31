@@ -7,7 +7,7 @@ import { Stage } from './Stage'
 
 const NAMES: Record<Side, string> = { rust: 'Rust', python: 'Python' }
 
-function describe(status: Status, mode: string): string {
+function describe(status: Status, measuring: boolean): string {
   switch (status) {
     case 'loading':
       return 'Loading'
@@ -16,7 +16,7 @@ function describe(status: Status, mode: string): string {
     case 'ready':
       return 'Ready'
     case 'running':
-      return mode === 'measure' ? 'Measuring' : 'Sorting'
+      return measuring ? 'Measuring' : 'Sorting'
     case 'done':
       return 'Sorted'
     case 'failed':
@@ -30,9 +30,10 @@ export function Lane({ side }: { side: Side }) {
   const mode = useAppSelector((state) => state.settings.mode)
   const position = useAppSelector((state) => state.race.position)
   const name = NAMES[side]
+  const show = useAppSelector((state) => state.race.show)
   const playing = useAppSelector((state) => state.race.playing)
   const stepping = mode === 'step'
-  let status = describe(lane.status, mode)
+  let status = describe(lane.status, !show)
   if (stepping && lane.steps > 0 && (playing || position > 0)) {
     status = position >= lane.steps ? 'Sorted' : playing ? 'Playing' : 'Paused'
   }
@@ -58,7 +59,11 @@ export function Lane({ side }: { side: Side }) {
             <>
               <span className="lane__value">{unmeasured ? '–' : formatTime(lane.elapsed)}</span>
               <span className="lane__unit">
-                {lane.runs > 1 ? `average of ${formatCount(lane.runs)} runs` : 'sorting time'}
+                {show?.hurried[side]
+                  ? 'fast-forwarding'
+                  : lane.runs > 1
+                    ? `average of ${formatCount(lane.runs)} runs`
+                    : 'sorting time'}
               </span>
             </>
           )}

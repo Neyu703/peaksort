@@ -55,6 +55,7 @@ fn table() -> String {
             algorithm,
             seed,
             descending,
+            tick: 0,
           };
           let outcome = run(task, &input, 0.0, &mut Quiet);
           assert!(outcome.sorted, "{algorithm:?} {distribution:?} {length}");

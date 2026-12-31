@@ -1,7 +1,5 @@
+import { MAX_SNAPSHOTS } from '../app/recording'
 import type { Progress } from './protocol'
-
-/** At most this often a running sort is interrupted for a picture. */
-export const FRAME_MS = 33
 
 /** What Python hands over: a proxy of an `array.array`. */
 export interface Buffer {
@@ -27,29 +25,37 @@ export function toUint32(values: Uint32Array | Buffer): Uint32Array {
 export function createHost(live: boolean, now: () => number, show: (progress: Progress) => void): Host {
   let startedAt = 0
   let paused = 0
-  let shownAt = 0
+  // Long runs would be recorded far too often: every time the limit is reached, half as often.
+  let asked = 0
+  let stride = 1
+  let taken = 0
   let pausedAt: number | null = null
 
   return {
     start() {
       startedAt = now()
-      shownAt = startedAt
       paused = 0
+      asked = taken = 0
+      stride = 1
       pausedAt = null
     },
     due() {
       if (!live) return false
-      const time = now()
-      if (time - shownAt < FRAME_MS) return false
-      pausedAt = time
+      asked += 1
+      if (asked % stride) return false
+      taken += 1
+      if (taken >= MAX_SNAPSHOTS) {
+        taken = MAX_SNAPSHOTS / 2
+        stride *= 2
+      }
+      pausedAt = now()
       return true
     },
     frame(columns, comparisons, writes) {
       const elapsed = (pausedAt ?? now()) - startedAt - paused
       show({ columns: toUint32(columns), comparisons, writes, elapsed })
       if (pausedAt === null) return
-      shownAt = now()
-      paused += shownAt - pausedAt
+      paused += now() - pausedAt
       pausedAt = null
     },
     elapsed: () => now() - startedAt - paused,

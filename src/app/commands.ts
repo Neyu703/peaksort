@@ -14,6 +14,7 @@ function command(run: (controller: Controller) => void, sounding = false): Comma
 export const commands = {
   start: () => command((c) => c.start(), true),
   stop: () => command((c) => c.stop()),
+  watch: () => command((c) => c.watch(), true),
   retry: (side: Parameters<Controller['retry']>[0]) => command((c) => c.retry(side)),
   play: () => command((c) => c.play(), true),
   pause: () => command((c) => c.pause()),

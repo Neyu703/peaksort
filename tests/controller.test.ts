@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { asColumns, readFrame, watchFrame } from '../src/app/frames'
 import { connectWith, type WorkerLike } from '../src/app/connect'
 import { registerWorker } from '../src/app/offline'
-import { MEASURE_MS, SHOW_SECONDS } from '../src/app/controller'
+import { MEASURE_MS, SHOW_SECONDS, snapshotTick } from '../src/app/controller'
 import { createReplay } from '../src/app/replay'
 import { commands } from '../src/app/commands'
 import { raceSlice } from '../src/app/race'
@@ -36,7 +36,7 @@ describe('racing', () => {
     // Python has no data yet, so Rust waits for it.
     expect(last('rust').type).toBe('prepare')
     prepared('python')
-    expect(last('rust')).toEqual({ type: 'go', id: 1, live: true, budget: 0 })
+    expect(last('rust')).toEqual({ type: 'go', id: 1, tick: 100, budget: 0 })
     expect(last('python').type).toBe('go')
     worker('rust').reply({
       type: 'frame',
@@ -47,10 +47,12 @@ describe('racing', () => {
       elapsed: 3,
     })
     expect(lanes().rust).toMatchObject({ status: 'running', comparisons: 1, elapsed: 3 })
-    expect(readFrame('rust').columns).toEqual(new Uint32Array([3, 3]))
     done('rust')
-    expect(store.getState().race.active).toBe(true)
+    expect(lanes().rust.status).toBe('running')
     done('python')
+    // Both are measured: now they are played back.
+    expect(store.getState().race.show).not.toBeNull()
+    controller.stop()
     expect(store.getState().race.active).toBe(false)
     expect(lanes().python.status).toBe('done')
   })
@@ -60,7 +62,7 @@ describe('racing', () => {
     ready('rust')
     prepared('rust')
     controller.start()
-    expect(last('rust')).toMatchObject({ type: 'go', live: false, budget: MEASURE_MS })
+    expect(last('rust')).toMatchObject({ type: 'go', tick: 0, budget: MEASURE_MS })
     done('rust')
     expect(store.getState().race.active).toBe(true)
     ready('python')
@@ -77,6 +79,7 @@ describe('racing', () => {
     controller.start()
     done('rust')
     controller.stop()
+    expect(store.getState().race.lanes.rust.status).toBe('done')
     expect(workers.rust).toHaveLength(1)
     expect(workers.python).toHaveLength(2)
     expect(workers.python[0]!.closed).toBe(true)
@@ -96,6 +99,8 @@ describe('racing', () => {
     worker('python').reply({ type: 'failed', id: job('python'), message: 'memory' })
     expect(lanes().python).toMatchObject({ status: 'failed', error: 'memory' })
     done('rust')
+    // Only Rust has a run to show.
+    controller.stop()
     expect(store.getState().race.active).toBe(false)
     controller.start()
     worker('rust').crash('gone')
@@ -160,7 +165,7 @@ describe('changing the data', () => {
     prepared('python')
     controller.start()
     store.dispatch(raceSlice.actions.stopped())
-    store.dispatch(actions.lengthChosen(1000))
+    store.dispatch(actions.lengthChosen(500))
     expect(workers.rust).toHaveLength(2)
     expect(workers.python).toHaveLength(2)
   })
@@ -211,6 +216,128 @@ describe('playing a whole run', () => {
   })
 })
 
+describe('playing a race back', () => {
+  /** Both measured: Rust in 10 ms, Python in 400 ms. */
+  function measured(settings: Parameters<typeof setUp>[0] = {}) {
+    const app = loaded(settings)
+    app.prepared('rust', 1, true)
+    app.prepared('python', 1, true)
+    app.controller.start()
+    app.done('rust', 10)
+    app.done('python', 400)
+    return app
+  }
+
+  it('times small inputs like a measurement and shows their real steps afterwards', () => {
+    const { controller, store, lanes, last } = measured()
+    expect(last('rust')).toMatchObject({ tick: 0, budget: MEASURE_MS })
+    expect(store.getState().race.show).toMatchObject({ scale: 400 })
+    expect(lanes().rust).toMatchObject({ status: 'running', elapsed: 0, comparisons: 0 })
+    controller.tick(2000)
+    expect(lanes().rust).toMatchObject({ elapsed: 5, comparisons: 1, writes: 1 })
+    controller.tick(2000)
+    expect(lanes().rust).toMatchObject({ status: 'done', elapsed: 10 })
+    expect(lanes().python.status).toBe('running')
+    controller.tick(1000)
+    expect(store.getState().race.show!.hurried.python).toBe(true)
+    controller.tick(10_000)
+    expect(lanes().python).toMatchObject({ status: 'done', elapsed: 400 })
+    expect(store.getState().race).toMatchObject({ active: false, show: null, watchable: true })
+  })
+
+  it('can be skipped, watched again and slowed down', () => {
+    const { controller, store, lanes } = measured()
+    store.dispatch(actions.paceChosen('slow'))
+    expect(store.getState().race.show).toMatchObject({ scale: 800 })
+    controller.watch()
+    controller.stop()
+    expect(lanes().python.status).toBe('done')
+    store.dispatch(actions.paceChosen('real'))
+    expect(store.getState().race.show).toBeNull()
+    controller.watch()
+    expect(store.getState().race.show).toMatchObject({ scale: 1 })
+    controller.tick(10)
+    expect(lanes().rust.status).toBe('done')
+    store.dispatch(actions.seedChosen(7))
+    expect(store.getState().race).toMatchObject({ show: null, watchable: false })
+    controller.watch()
+    expect(store.getState().race.active).toBe(false)
+  })
+
+  it('records large inputs from snapshots while they are measured', () => {
+    const { controller, store, prepared, done, worker, job, lanes, last } = loaded({ length: 100_000 })
+    prepared('rust')
+    prepared('python')
+    controller.start()
+    expect(last('rust')).toMatchObject({ tick: snapshotTick(100_000), budget: 0 })
+    for (const side of ['rust', 'python'] as const) {
+      worker(side).reply({
+        type: 'frame',
+        id: job(side),
+        columns: new Uint32Array([5, 5, 5]),
+        comparisons: 9,
+        writes: 8,
+        elapsed: 10,
+      })
+      done(side, 10)
+    }
+    expect(store.getState().race.show).not.toBeNull()
+    controller.tick(100_000)
+    expect(lanes().rust.status).toBe('done')
+  })
+
+  it('takes the pictures for a replay after measuring, and keeps the measured times', () => {
+    const { controller, store, prepared, done, worker, job, lanes, last } = loaded({
+      length: 100_000,
+      mode: 'measure',
+    })
+    prepared('rust')
+    prepared('python')
+    controller.start()
+    worker('rust').reply({
+      type: 'frame',
+      id: job('rust'),
+      columns: new Uint32Array([4, 4, 4]),
+      comparisons: 1,
+      writes: 1,
+      elapsed: 10,
+    })
+    expect(readFrame('rust').columns).toEqual(new Uint32Array([4, 4, 4]))
+    done('rust', 10)
+    done('python', 400)
+    expect(lanes().rust.status).toBe('done')
+    expect(store.getState().race).toMatchObject({ active: false, watchable: true })
+    controller.watch()
+    expect(last('rust')).toMatchObject({ tick: snapshotTick(100_000), budget: 0 })
+    for (const side of ['rust', 'python'] as const) {
+      worker(side).reply({
+        type: 'frame',
+        id: job(side),
+        columns: new Uint32Array([5, 5, 5]),
+        comparisons: 9,
+        writes: 8,
+        elapsed: 99,
+      })
+      done(side, 99)
+    }
+    expect(store.getState().race.show).not.toBeNull()
+    controller.stop()
+    expect(lanes().rust.elapsed).toBe(10)
+  })
+
+  it('plays a run without any picture as a jump to the end', () => {
+    const { controller, store, prepared, done, lanes } = loaded({ length: 100_000 })
+    prepared('rust')
+    prepared('python')
+    controller.start()
+    done('rust')
+    done('python')
+    controller.tick(100_000)
+    expect(store.getState().race.active).toBe(false)
+    expect(lanes().rust.status).toBe('done')
+  })
+})
+
 describe('commands', () => {
   it('reach the controller, and do nothing without one', () => {
     const app = setUp()
@@ -225,6 +352,7 @@ describe('commands', () => {
       commands.step(),
       commands.restart(),
       commands.tick(1),
+      commands.watch(),
       commands.retry('rust'),
     ]) {
       app.store.dispatch(command)

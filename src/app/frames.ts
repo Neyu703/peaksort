@@ -48,7 +48,12 @@ export function showFrame(
 }
 
 /** The next picture of a running sort: what changed since the last one lights up. */
-export function trailFrame(side: Side, columns: Uint32Array, length: number): void {
+export function trailFrame(
+  side: Side,
+  columns: Uint32Array,
+  length: number,
+  details: Partial<Pick<Frame, 'marks' | 'sorted' | 'last'>> = {},
+): void {
   const before = frames[side]
   const heat = new Float32Array(columns.length / COLUMN)
   if (before.columns.length === columns.length) {
@@ -62,7 +67,7 @@ export function trailFrame(side: Side, columns: Uint32Array, length: number): vo
       if (changed) heat[i] = 1
     }
   }
-  publish(side, { ...EMPTY, columns, length, heat })
+  publish(side, { ...EMPTY, columns, length, heat, ...details })
 }
 
 export function clearFrame(side: Side): void {

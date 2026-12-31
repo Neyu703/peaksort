@@ -46,6 +46,7 @@ fn task(algorithm: Algorithm) -> Task {
     algorithm,
     seed: 1,
     descending: false,
+    tick: 0,
   }
 }
 

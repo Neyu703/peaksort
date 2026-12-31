@@ -36,6 +36,7 @@ pub struct Tracker<'a, O: Observer> {
   values: &'a mut [u32],
   observer: &'a mut O,
   countdown: i64,
+  interval: i64,
   pub descending: bool,
   pub comparisons: u64,
   pub writes: u64,
@@ -48,11 +49,18 @@ impl<'a, O: Observer> Tracker<'a, O> {
       values,
       observer,
       countdown: TICK,
+      interval: TICK,
       descending: false,
       comparisons: 0,
       writes: 0,
       trace: None,
     }
+  }
+
+  /// Calls the observer every `operations` counted operations instead of every `TICK`.
+  pub fn every(&mut self, operations: i64) {
+    self.interval = operations.max(1);
+    self.countdown = self.interval;
   }
 
   pub fn len(&self) -> usize {
@@ -135,7 +143,7 @@ impl<'a, O: Observer> Tracker<'a, O> {
   fn step(&mut self, operations: i64) {
     self.countdown -= operations;
     if self.countdown <= 0 {
-      self.countdown += TICK;
+      self.countdown += self.interval;
       self
         .observer
         .tick(self.values, self.comparisons, self.writes);
