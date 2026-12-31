@@ -233,3 +233,12 @@ export function fitLength(length: number, algorithm: Algorithm, mode: Mode): num
     Math.abs(candidate - length) < Math.abs(best - length) ? candidate : best,
   )
 }
+
+/** The algorithms of the show, in the order they are listed: the built-in sort cannot be watched. */
+export const TOUR: readonly Algorithm[] = ALGORITHMS.filter((entry) => entry.id !== 'builtin').map((entry) => entry.id)
+
+/** Quadratic algorithms show half as many values, or their recording alone would take seconds. */
+export function tourLength(algorithm: Algorithm): number {
+  const limit = info(algorithm).maxLength
+  return fitLength(limit <= QUADRATIC ? 512 : TRACE_LIMIT, algorithm, 'step')
+}

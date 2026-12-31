@@ -26,6 +26,8 @@ export interface Race {
   show: Show | null
   /** There are two finished runs that can be watched (again). */
   watchable: boolean
+  /** Which algorithm of the show is on, or `null` outside the show. */
+  tour: number | null
 }
 
 export interface Show {
@@ -52,6 +54,7 @@ export const initialRace: Race = {
   playing: false,
   show: null,
   watchable: false,
+  tour: null,
 }
 
 function reset(target: Lane): void {
@@ -130,8 +133,13 @@ export const raceSlice = createSlice({
       state.lanes[payload.side].status = 'failed'
       state.lanes[payload.side].error = payload.message
     },
+    toured(state, { payload }: PayloadAction<number | null>) {
+      state.tour = payload
+      state.active = payload !== null
+    },
     stopped(state) {
-      state.active = false
+      // The settings stay locked for as long as the show goes on.
+      state.active = state.tour !== null
       state.playing = false
       state.show = null
     },

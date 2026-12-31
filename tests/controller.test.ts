@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { asColumns, readFrame, watchFrame } from '../src/app/frames'
 import { connectWith, type WorkerLike } from '../src/app/connect'
 import { registerWorker } from '../src/app/offline'
-import { MEASURE_MS, SHOW_SECONDS, snapshotTick } from '../src/app/controller'
+import { MEASURE_MS, SHOW_SECONDS, snapshotTick, TOUR_HOLD_MS } from '../src/app/controller'
+import { TOUR } from '../src/core/catalogue'
 import { createReplay } from '../src/app/replay'
 import { commands } from '../src/app/commands'
 import { raceSlice } from '../src/app/race'
@@ -460,5 +461,62 @@ describe('plumbing', () => {
     store.dispatch(actions.distributionChosen('few'))
     store.dispatch(actions.seedChosen(1e12))
     expect(store.getState().settings).toMatchObject({ distribution: 'few', seed: 999_999_999 })
+  })
+})
+
+describe('the show of all algorithms', () => {
+  function showing() {
+    const app = loaded({ view: 'bars' })
+    app.prepared('rust')
+    app.prepared('python')
+    app.controller.tour()
+    return app
+  }
+  const both = (app: ReturnType<typeof showing>) => {
+    app.prepared('rust', app.job('rust'), true)
+    app.prepared('python', app.job('python'), true)
+  }
+
+  it('plays one after the other and keeps the settings locked', () => {
+    const app = showing()
+    const { controller, store } = app
+    expect(store.getState().race).toMatchObject({ tour: 0, active: true, playing: false })
+    expect(store.getState().settings).toMatchObject({ algorithm: TOUR[0], mode: 'step', speed: 0 })
+    controller.tour()
+    controller.skip()
+    expect(store.getState().race.tour).toBe(1)
+    // The workers are still busy with the first algorithm: its answer only leads to the next.
+    both(app)
+    expect(store.getState().race.playing).toBe(false)
+    both(app)
+    expect(store.getState().race.playing).toBe(true)
+    controller.tick(SHOW_SECONDS * 1000)
+    expect(store.getState().race).toMatchObject({ tour: 1, playing: true })
+    controller.tick(10)
+    expect(store.getState().race.tour).toBe(1)
+    controller.tick(TOUR_HOLD_MS)
+    expect(store.getState().race.tour).toBe(2)
+  })
+
+  it('brings back the earlier settings when it ends, but keeps the chosen look', () => {
+    const app = showing()
+    const { controller, store } = app
+    store.dispatch(actions.viewChosen('wheel'))
+    controller.endTour()
+    expect(store.getState().settings).toMatchObject({ algorithm: 'quick', mode: 'race', view: 'wheel' })
+    expect(store.getState().race).toMatchObject({ tour: null, active: false, playing: false })
+    controller.endTour()
+    controller.skip()
+    expect(store.getState().race.tour).toBeNull()
+  })
+
+  it('ends after the last one, and goes on without a side that failed', () => {
+    const app = showing()
+    const { controller, store, worker, job, prepared } = app
+    worker('python').reply({ type: 'failed', id: job('python'), message: 'memory' })
+    prepared('rust', job('rust'), true)
+    expect(store.getState().race.playing).toBe(true)
+    for (let i = 0; i < TOUR.length; i += 1) controller.skip()
+    expect(store.getState().race.tour).toBeNull()
   })
 })

@@ -11,6 +11,7 @@ Rust on top, Python below, each on its own copy.
   slow motion where the real run is over in a blink. The faster side shows for about four seconds
   (or eight, or its real time), after that the slower one fast-forwards.
 - **Measure**: no animation. Each side repeats the sort for half a second and shows the average.
+- **Play all**: every algorithm, one after the other, with its name and operation count.
 - **Step**: up to 1,024 values, the same number of steps per second on both sides.
 - **Code**: the source that is running, with the active line and the values it compares; merge,
   quick and heapsort also show their recursion levels or heap tree.

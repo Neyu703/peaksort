@@ -190,6 +190,31 @@ describe('app', () => {
     expect(screen.getAllByRole('region', { name: /Source code/ })).toHaveLength(2)
   })
 
+  it('runs the show with its own buttons', () => {
+    const app = start()
+    act(() => {
+      for (const side of ['rust', 'python'] as const) {
+        app.ready(side)
+        app.prepared(side)
+      }
+    })
+    fireEvent.click(button('Play all'))
+    expect(screen.getByText(/^1 of \d+ · Bubble sort/)).toBeTruthy()
+    expect(screen.getByText('Recording…')).toBeTruthy()
+    act(() => {
+      for (const side of ['rust', 'python'] as const) app.prepared(side, undefined, true)
+    })
+    expect(screen.getByText(/of 4 operations/)).toBeTruthy()
+    fireEvent.click(button('Pause'))
+    fireEvent.click(button('Resume'))
+    fireEvent.click(button('Next'))
+    expect(screen.getByText(/^2 of /)).toBeTruthy()
+    fireEvent.click(button('End show'))
+    fireEvent.click(screen.getByRole('radio', { name: 'Step' }))
+    fireEvent.click(button('Play all'))
+    expect(button('End show')).toBeTruthy()
+  })
+
   it('shows an error with a way out', () => {
     const app = start()
     act(() => app.worker('python').reply({ type: 'failed', id: null, message: 'no network' }))

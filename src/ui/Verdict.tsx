@@ -1,5 +1,5 @@
 import { useAppSelector } from '../app/store'
-import { MODES } from '../core/catalogue'
+import { info, MODES, TOUR } from '../core/catalogue'
 import { describeScale } from '../app/schedule'
 import { factor, formatCount, formatFactor, formatTime } from '../core/format'
 
@@ -15,7 +15,14 @@ export function Verdict() {
   let headline = ''
   let detail = MODES.find((entry) => entry.id === mode)!.note
 
-  if (show) {
+  const tour = useAppSelector((state) => state.race.tour)
+  const algorithm = useAppSelector((state) => state.settings.algorithm)
+
+  if (tour !== null) {
+    const steps = Math.max(rust.steps, python.steps)
+    headline = `${tour + 1} of ${TOUR.length} · ${info(algorithm).label}`
+    detail = steps ? `${formatCount(position)} of ${formatCount(steps)} operations` : 'Recording…'
+  } else if (show) {
     headline = describeScale(show.scale)
     detail = 'Both were measured first; this is the playback.'
   } else if (mode === 'step') {

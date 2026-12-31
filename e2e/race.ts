@@ -108,7 +108,7 @@ try {
   await page.waitForSelector('button.button--primary:enabled')
   await page.selectOption('.transport__speed select', '100')
   await page.getByRole('radio', { name: 'Bars' }).check()
-  await page.getByRole('button', { name: 'Play' }).click()
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
   await page.waitForTimeout(1500)
   await page.getByRole('button', { name: 'Pause' }).click()
   await page.screenshot({ path: `${shots}/iphone14plus-step.png` })

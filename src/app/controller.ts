@@ -1,4 +1,4 @@
-import { TRACE_LIMIT } from '../core/catalogue'
+import { TOUR, TRACE_LIMIT, tourLength } from '../core/catalogue'
 import { SIDES, type Config, type Side } from '../core/types'
 import type { Done, FromWorker, Progress, ToWorker, Trace } from '../worker/protocol'
 import { asColumns, clearFrame, showFrame } from './frames'
@@ -6,12 +6,14 @@ import { createReplay, type Replay } from './replay'
 import { raceSlice, totalSteps } from './race'
 import { keep, snapshotRecording, traceRecording, type Recording } from './recording'
 import { createSchedule, type Schedule } from './schedule'
-import type { Settings } from './settings'
+import { settingsSlice, type Settings } from './settings'
 import type { AppStore } from './store'
 
 /** Measure mode repeats a run until this much sorting time has passed. */
 export const MEASURE_MS = 500
 export const SHOW_SECONDS = 8
+/** The pause between two algorithms of the show. */
+export const TOUR_HOLD_MS = 1200
 
 /** How often a run too large to trace is interrupted for a snapshot, in operations. */
 export function snapshotTick(length: number): number {
@@ -55,6 +57,11 @@ export interface Controller {
   stop: () => void
   /** Plays the measured runs back, once more or for the first time after measuring. */
   watch: () => void
+  /** Shows every algorithm, one after the other. */
+  tour: () => void
+  skip: () => void
+  /** Ends the show and brings back the earlier settings. */
+  endTour: () => void
   retry: (side: Side) => void
   play: () => void
   pause: () => void
@@ -71,6 +78,7 @@ export function createController(store: AppStore, connect: Connect, base: string
   let settings: Settings = store.getState().settings
   let starting = new Set<Side>()
   let due = 0
+  let tour: { index: number; hold: number; before: Settings } | null = null
   let show: { schedule: Schedule; clock: number; sides: Set<Side> } | null = null
 
   function spawn(side: Side): void {
@@ -243,6 +251,31 @@ export function createController(store: AppStore, connect: Connect, base: string
     store.dispatch(actions.moved({ position: Math.floor(target), counts }))
   }
 
+  /** One algorithm of the show: fresh data, which starts playing once both sides have it. */
+  function present(index: number): void {
+    const algorithm = TOUR[index]!
+    tour!.index = index
+    tour!.hold = 0
+    store.dispatch(actions.toured(index))
+    store.dispatch(
+      settingsSlice.actions.restored({
+        ...settings,
+        algorithm,
+        mode: 'step',
+        speed: 0,
+        length: tourLength(algorithm),
+      }),
+    )
+    roll()
+  }
+
+  function roll(): void {
+    const { lanes, playing } = store.getState().race
+    if (!tour || playing) return
+    const waiting = [...channels].some(([side, channel]) => channel.has !== wanted && lanes[side].status !== 'failed')
+    if (!waiting) api.play()
+  }
+
   function prepared(side: Side, channel: Channel, columns: Uint32Array, trace: Trace | null): void {
     channel.columns = columns
     channel.trace = trace
@@ -256,6 +289,7 @@ export function createController(store: AppStore, connect: Connect, base: string
     store.dispatch(actions.prepared({ side, steps: channel.replay?.steps ?? 0 }))
     if (channel.replay) move(store.getState().race.position)
     release()
+    roll()
   }
 
   function receive(side: Side, channel: Channel, message: FromWorker): void {
@@ -324,7 +358,7 @@ export function createController(store: AppStore, connect: Connect, base: string
     settle()
   }
 
-  return {
+  const api: Controller = {
     open() {
       wanted = 1
       for (const side of SIDES) spawn(side)
@@ -399,6 +433,26 @@ export function createController(store: AppStore, connect: Connect, base: string
       due = store.getState().race.position
       store.dispatch(actions.played(true))
     },
+    tour() {
+      if (store.getState().race.active) return
+      tour = { index: 0, hold: 0, before: settings }
+      present(0)
+    },
+    skip() {
+      if (!tour) return
+      if (tour.index + 1 < TOUR.length) present(tour.index + 1)
+      else api.endTour()
+    },
+    endTour() {
+      if (!tour) return
+      // The sound switch and the look may have changed during the show: keep those.
+      const { view, colouring, sound, volume, pace } = settings
+      const before = { ...tour.before, view, colouring, sound, volume, pace }
+      tour = null
+      store.dispatch(actions.played(false))
+      store.dispatch(actions.toured(null))
+      store.dispatch(settingsSlice.actions.restored(before))
+    },
     pause() {
       store.dispatch(actions.played(false))
     },
@@ -421,7 +475,16 @@ export function createController(store: AppStore, connect: Connect, base: string
       const speed = settings.speed || totalSteps(race) / SHOW_SECONDS
       due += (speed * milliseconds) / 1000
       if (Math.floor(due) > race.position) move(due)
-      if (store.getState().race.position >= totalSteps(store.getState().race)) store.dispatch(actions.played(false))
+      if (store.getState().race.position < totalSteps(store.getState().race)) return
+      if (!tour) {
+        store.dispatch(actions.played(false))
+        return
+      }
+      // The pause only starts with the tick after the one that reached the end.
+      if (race.position < totalSteps(race)) return
+      tour.hold += milliseconds
+      if (tour.hold >= TOUR_HOLD_MS) api.skip()
     },
   }
+  return api
 }

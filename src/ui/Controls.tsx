@@ -68,6 +68,27 @@ export function Transport() {
   const pace = useAppSelector((state) => state.settings.pace)
   const show = useAppSelector((state) => state.race.show)
   const watchable = useAppSelector((state) => state.race.watchable)
+  const tour = useAppSelector((state) => state.race.tour)
+
+  if (tour !== null) {
+    return (
+      <div className="transport">
+        <button
+          type="button"
+          className="button button--primary"
+          onClick={() => dispatch(playing ? commands.pause() : commands.play())}
+        >
+          {playing ? 'Pause' : 'Resume'}
+        </button>
+        <button type="button" className="button" onClick={() => dispatch(commands.skip())}>
+          Next
+        </button>
+        <button type="button" className="button" onClick={() => dispatch(commands.endTour())}>
+          End show
+        </button>
+      </div>
+    )
+  }
 
   if (mode === 'step') {
     const over = total > 0 && position >= total
@@ -86,6 +107,9 @@ export function Transport() {
         </button>
         <button type="button" className="button" disabled={!position} onClick={() => dispatch(commands.restart())}>
           Restart
+        </button>
+        <button type="button" className="button" onClick={() => dispatch(commands.tour())}>
+          Play all
         </button>
         <label className="transport__speed">
           <span>Steps per second</span>
@@ -123,6 +147,11 @@ export function Transport() {
       {watchable && !active && (
         <button type="button" className="button" onClick={() => dispatch(commands.watch())}>
           {mode === 'race' ? 'Watch again' : 'Watch replay'}
+        </button>
+      )}
+      {!active && (
+        <button type="button" className="button" onClick={() => dispatch(commands.tour())}>
+          Play all
         </button>
       )}
       <label className="transport__speed">

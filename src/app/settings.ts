@@ -98,6 +98,10 @@ export const settingsSlice = createSlice({
     codeSideChosen(state, { payload }: PayloadAction<Side>) {
       state.codeSide = payload
     },
+    /** Puts back what was chosen before the show. */
+    restored(_state, { payload }: PayloadAction<Settings>) {
+      return payload
+    },
     soundToggled(state) {
       state.sound = !state.sound
     },
