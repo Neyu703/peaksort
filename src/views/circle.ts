@@ -1,6 +1,9 @@
-import { columnCount, isIdle, MARK, marked, readColumn, type Draw, type Scene, type Surface } from './scene'
+import { columnCount, isIdle, MARK, marked, sampleAt, type Draw, type Scene, type Surface } from './scene'
 
 const TURN = Math.PI * 2
+/** Outside the part being worked on: dimmer, but still a picture one can read. */
+const IDLE = 0.55
+
 /** Swapped: a disc. Written: a square. Compared: a ring. */
 type Shape = 'disc' | 'square' | 'ring'
 
@@ -45,7 +48,7 @@ export const drawDots: Draw = (surface, scene) => {
   const size = Math.max(1.8, Math.min(radius / 14, (radius * TURN) / dots))
 
   const dot = (column: number, scale: number, colour: string, alpha: number, shape: Shape = 'disc'): void => {
-    const { sample } = readColumn(frame, column)
+    const sample = sampleAt(frame, column)
     if (!sample) return
     const place = column / count
     const target = (descending ? frame.length - sample : sample - 1) / frame.length
@@ -73,8 +76,8 @@ export const drawDots: Draw = (surface, scene) => {
 
   for (let column = 0; column < count; column += stride) {
     const warmth = Math.max(frame.heat[column]!, wake(scene, column / count))
-    const colour = paint(readColumn(frame, column).sample)
-    dot(column, 1, colour, isIdle(frame, column) ? 0.35 : 1)
+    const colour = paint(sampleAt(frame, column))
+    dot(column, 1, colour, isIdle(frame, column) ? IDLE : 1)
     if (warmth > 0) dot(column, 1 + warmth * 0.5, MARK, warmth * 0.8)
   }
   // Marked places come last, on top, whether or not their column has a dot of its own.
@@ -85,7 +88,7 @@ export const drawDots: Draw = (surface, scene) => {
     else if (column === marks.pivot || column === marks.select) {
       dot(column, 3, MARK, 1)
       dot(column, 1.8, '#000000', 1)
-      dot(column, 1, paint(readColumn(frame, column).sample), 1)
+      dot(column, 1, paint(sampleAt(frame, column)), 1)
     }
   }
   puff(surface, scene)
@@ -113,14 +116,14 @@ export const drawWheel: Draw = (surface, scene) => {
       compared ||= marks.compare.includes(at)
       pointed ||= at === marks.pivot || at === marks.select
     }
-    const { sample } = readColumn(frame, column)
+    const sample = sampleAt(frame, column)
     const from = (slice / slices) * TURN - Math.PI / 2
     // A little overlap closes the hairline between neighbours.
     const to = ((slice + 1) / slices) * TURN - Math.PI / 2 + 0.004
     const reach = radius * (0.35 + 0.65 * (sample / frame.length))
     const warmth = Math.max(frame.heat[column]!, wake(scene, slice / slices))
 
-    surface.globalAlpha = isIdle(frame, column) ? 0.35 : 1
+    surface.globalAlpha = isIdle(frame, column) ? IDLE : 1
     surface.fillStyle = swapped ? MARK : paint(sample)
     surface.beginPath()
     surface.arc(x, y, swapped ? radius * 1.04 : reach, from, to)

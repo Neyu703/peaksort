@@ -50,6 +50,11 @@ export function readColumn(frame: Frame, index: number): Column {
   return { low: frame.columns[at]!, high: frame.columns[at + 1]!, sample: frame.columns[at + 2]! }
 }
 
+/** The sample alone, without building an object: this is asked thousands of times a picture. */
+export function sampleAt(frame: Frame, index: number): number {
+  return frame.columns[index * COLUMN + 2]!
+}
+
 /** Which column shows an array position. */
 export function columnOf(frame: Frame, position: number): number {
   return Math.floor((position * columnCount(frame)) / frame.length)

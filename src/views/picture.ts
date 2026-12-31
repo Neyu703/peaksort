@@ -1,4 +1,4 @@
-import { columnCount, MARK, marked, readColumn, type Draw } from './scene'
+import { columnCount, MARK, marked, sampleAt, type Draw } from './scene'
 
 /** The place of the `d`-th step of a Hilbert curve on a square of `side` cells, a power of two. */
 export function hilbert(side: number, d: number): [number, number] {
@@ -78,12 +78,14 @@ export const drawPicture: Draw = (surface, { frame, width, height, descending, s
   const total = side * side
   const edge = Math.floor(Math.min(width, height))
   const cell = edge / side
+  // Whole pixels: smoothed edges of thousands of patches are what costs time on a phone.
+  const size = Math.ceil(cell)
   const [left, top] = [(width - edge) / 2, (height - edge) / 2]
   const marks = marked(frame)
 
   for (let step = 0; step < total; step += 1) {
     const column = Math.floor((step * count) / total)
-    const { sample } = readColumn(frame, column)
+    const sample = sampleAt(frame, column)
     if (!sample) continue
     const [x, y] = cells[step]!
     const rank = (descending ? frame.length - sample : sample - 1) / frame.length
@@ -97,7 +99,8 @@ export const drawPicture: Draw = (surface, { frame, width, height, descending, s
     const written = column === marks.write
     const white = marks.swap.includes(column) || column === marks.pivot
     surface.fillStyle = white ? MARK : written ? '#000000' : colours[at]!
-    surface.fillRect(left + x * cell, top + y * cell, Math.ceil(cell), Math.ceil(cell))
+    const [across, down] = [Math.round(left + x * cell), Math.round(top + y * cell)]
+    surface.fillRect(across, down, size, size)
     if (marks.compare.includes(column)) {
       surface.fillStyle = MARK
       surface.fillRect(left + (x + 0.25) * cell, top + (y + 0.25) * cell, cell / 2, cell / 2)
@@ -105,7 +108,7 @@ export const drawPicture: Draw = (surface, { frame, width, height, descending, s
     if (warmth > 0) {
       surface.globalAlpha = warmth * 0.45
       surface.fillStyle = MARK
-      surface.fillRect(left + x * cell, top + y * cell, Math.ceil(cell), Math.ceil(cell))
+      surface.fillRect(across, down, size, size)
     }
   }
   surface.globalAlpha = 1
