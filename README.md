@@ -55,6 +55,7 @@ pnpm dev      # or: pnpm build && pnpm preview
 ```sh
 (cd rust && cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings)
 (cd python && uv sync && uv run mypy && uv run pyright && uv run pytest --cov)
+pnpm wasm     # once on a fresh clone, the checks need the generated files
 pnpm check && pnpm test
 pnpm build && pnpm e2e
 ```
