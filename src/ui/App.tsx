@@ -53,8 +53,9 @@ function usePlayback(): void {
 export function App() {
   useShortcuts()
   usePlayback()
+  const code = useAppSelector((state) => state.settings.code)
   return (
-    <main className="app">
+    <main className={code ? 'app app--code' : 'app'}>
       <header className="app__head">
         <h1>Peaksort</h1>
         <p>The same data, the same algorithm, two languages.</p>

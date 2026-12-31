@@ -1,15 +1,43 @@
 import { commands } from '../app/commands'
 import { settingsSlice } from '../app/settings'
 import { useAppDispatch, useAppSelector } from '../app/store'
+import { supports } from '../core/catalogue'
+import { SIDES } from '../core/types'
 import { VIEWS } from '../views'
 
 const { actions } = settingsSlice
+
+/** Narrow screens show one language's code at a time. */
+function CodeTabs() {
+  const dispatch = useAppDispatch()
+  const side = useAppSelector((state) => state.settings.codeSide)
+  return (
+    <fieldset className="segmented toolbar__sides">
+      <legend className="visually-hidden">Language</legend>
+      {SIDES.map((entry) => (
+        <label key={entry} className="segmented__option">
+          <input
+            type="radio"
+            name="code-side"
+            value={entry}
+            checked={side === entry}
+            onChange={() => dispatch(actions.codeSideChosen(entry))}
+          />
+          <span>{entry === 'rust' ? 'Rust' : 'Python'}</span>
+        </label>
+      ))}
+    </fieldset>
+  )
+}
 
 /** What changes the looks and the sound only: usable at any time, also in the middle of a run. */
 export function Toolbar() {
   const dispatch = useAppDispatch()
   const view = useAppSelector((state) => state.settings.view)
   const sound = useAppSelector((state) => state.settings.sound)
+  const code = useAppSelector((state) => state.settings.code)
+  const algorithm = useAppSelector((state) => state.settings.algorithm)
+  const active = useAppSelector((state) => state.race.active)
 
   return (
     <div className="toolbar">
@@ -28,6 +56,15 @@ export function Toolbar() {
           </label>
         ))}
       </fieldset>
+      <button
+        type="button"
+        className="button toolbar__code"
+        aria-pressed={code}
+        disabled={!supports(algorithm, 'step') || active}
+        onClick={() => dispatch(actions.codeToggled())}
+      >
+        Code
+      </button>
       <button
         type="button"
         className="button toolbar__sound"
@@ -50,6 +87,7 @@ export function Toolbar() {
           />
         </svg>
       </button>
+      {code && <CodeTabs />}
     </div>
   )
 }

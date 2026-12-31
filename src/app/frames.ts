@@ -1,5 +1,5 @@
 import type { Side } from '../core/types'
-import { NO_MARKS, type Marks, type Operation } from './replay'
+import { NO_MARKS, type Marks, type Operation, type Range } from './replay'
 
 /** Numbers per column in a snapshot: smallest, largest, sample. */
 export const COLUMN = 3
@@ -14,6 +14,7 @@ export interface Frame {
   /** Per column, how recently it changed between two pictures: the trail of a race. */
   heat: Float32Array
   last: Operation | null
+  ranges: readonly Range[]
 }
 
 const EMPTY: Frame = {
@@ -23,6 +24,7 @@ const EMPTY: Frame = {
   sorted: null,
   heat: new Float32Array(),
   last: null,
+  ranges: [],
 }
 
 const frames: Record<Side, Frame> = { rust: EMPTY, python: EMPTY }
@@ -42,7 +44,7 @@ export function showFrame(
   side: Side,
   columns: Uint32Array,
   length: number,
-  details: Partial<Pick<Frame, 'marks' | 'sorted' | 'last'>> = {},
+  details: Partial<Pick<Frame, 'marks' | 'sorted' | 'last' | 'ranges'>> = {},
 ): void {
   publish(side, { ...EMPTY, columns, length, heat: new Float32Array(columns.length / COLUMN), ...details })
 }
@@ -52,7 +54,7 @@ export function trailFrame(
   side: Side,
   columns: Uint32Array,
   length: number,
-  details: Partial<Pick<Frame, 'marks' | 'sorted' | 'last'>> = {},
+  details: Partial<Pick<Frame, 'marks' | 'sorted' | 'last' | 'ranges'>> = {},
 ): void {
   const before = frames[side]
   const heat = new Float32Array(columns.length / COLUMN)

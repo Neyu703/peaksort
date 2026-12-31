@@ -60,7 +60,15 @@ describe('notes', () => {
 
   it('belong to what was touched, else to what changed', () => {
     const columns = asColumns(new Uint32Array([5, 6, 7]))
-    const base = { columns, length: 3, marks: NO_MARKS, sorted: null, heat: new Float32Array(3), last: null }
+    const base = {
+      columns,
+      length: 3,
+      marks: NO_MARKS,
+      sorted: null,
+      heat: new Float32Array(3),
+      last: null,
+      ranges: [],
+    }
     expect(voiced({ ...base, marks: { ...NO_MARKS, swap: [1, 2] } }, () => 0)).toBe(6)
     expect(voiced({ ...base, marks: { ...NO_MARKS, write: 2 } }, () => 0)).toBe(7)
     expect(voiced({ ...base, marks: { ...NO_MARKS, compare: [0, 1] } }, () => 0)).toBe(5)

@@ -3,7 +3,9 @@ import type { Status } from '../app/race'
 import { useAppDispatch, useAppSelector } from '../app/store'
 import { formatCount, formatTime } from '../core/format'
 import type { Side } from '../core/types'
+import { CodeView } from './CodeView'
 import { Stage } from './Stage'
+import { Structure } from './Structure'
 
 const NAMES: Record<Side, string> = { rust: 'Rust', python: 'Python' }
 
@@ -31,6 +33,8 @@ export function Lane({ side }: { side: Side }) {
   const position = useAppSelector((state) => state.race.position)
   const name = NAMES[side]
   const show = useAppSelector((state) => state.race.show)
+  const code = useAppSelector((state) => state.settings.code)
+  const current = useAppSelector((state) => state.settings.codeSide === side)
   const playing = useAppSelector((state) => state.race.playing)
   const stepping = mode === 'step'
   let status = describe(lane.status, !show)
@@ -41,7 +45,11 @@ export function Lane({ side }: { side: Side }) {
   const unmeasured = stepping || lane.elapsed === null
 
   return (
-    <section className={`lane lane--${side}`} aria-labelledby={`lane-${side}`} aria-busy={busy}>
+    <section
+      className={`lane lane--${side}${current ? ' lane--chosen' : ''}`}
+      aria-labelledby={`lane-${side}`}
+      aria-busy={busy}
+    >
       <header className="lane__head">
         <div className="lane__title">
           <h2 id={`lane-${side}`}>{name}</h2>
@@ -70,29 +78,38 @@ export function Lane({ side }: { side: Side }) {
         </p>
       </header>
 
-      <div className="lane__stage">
-        <Stage side={side} label={`${name} array. ${status}.`} finished={status === 'Sorted'} />
-        {busy && (
-          <div className="lane__overlay">
-            <p>
-              {lane.status === 'preparing'
-                ? 'Making data…'
-                : side === 'python'
-                  ? 'Loading Python… about 12 MB, once'
-                  : 'Loading Rust…'}
-            </p>
-            <span className="lane__loader" aria-hidden="true" />
-          </div>
-        )}
-        {lane.status === 'failed' && (
-          <div className="lane__overlay" role="alert">
-            <p>
-              {name} stopped: {lane.error}
-            </p>
-            <button type="button" className="button" onClick={() => dispatch(commands.retry(side))}>
-              Restart {name}
-            </button>
-          </div>
+      <div className="lane__body">
+        <div className="lane__stage">
+          <Stage side={side} label={`${name} array. ${status}.`} finished={status === 'Sorted'} />
+          {busy && (
+            <div className="lane__overlay">
+              <p>
+                {lane.status === 'preparing'
+                  ? 'Making data…'
+                  : side === 'python'
+                    ? 'Loading Python… about 12 MB, once'
+                    : 'Loading Rust…'}
+              </p>
+              <span className="lane__loader" aria-hidden="true" />
+            </div>
+          )}
+          {lane.status === 'failed' && (
+            <div className="lane__overlay" role="alert">
+              <p>
+                {name} stopped: {lane.error}
+              </p>
+              <button type="button" className="button" onClick={() => dispatch(commands.retry(side))}>
+                Restart {name}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {code && (
+          <>
+            <Structure side={side} />
+            <CodeView side={side} />
+          </>
         )}
       </div>
 

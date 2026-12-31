@@ -15,6 +15,14 @@ export interface Marks {
 
 export const NO_MARKS: Marks = { compare: null, swap: null, write: null, pivot: null, select: null, range: null }
 
+/** A part of the array the algorithm has worked on, end excluded. */
+export interface Range {
+  start: number
+  end: number
+  /** How many of the earlier ranges it lies inside. */
+  depth: number
+}
+
 /** The last counted operation, for the code view. */
 export interface Operation {
   kind: number
@@ -36,6 +44,8 @@ export interface Replay {
   readonly writes: number
   readonly marks: Marks
   readonly last: Operation | null
+  /** Every range so far, oldest first. */
+  readonly ranges: readonly Range[]
   /** Moves to a step, forwards or back to any earlier one. */
   seek: (position: number) => void
 }
@@ -53,6 +63,8 @@ export function createReplay(trace: Trace): Replay {
   const sorted = new Uint8Array(values.length)
   let marks: Marks = { ...NO_MARKS }
   let last: Operation | null = null
+  let ranges: Range[] = []
+  let open: Range[] = []
   let at = 0
   let position = 0
   let comparisons = 0
@@ -63,6 +75,8 @@ export function createReplay(trace: Trace): Replay {
     sorted.fill(0)
     marks = { ...NO_MARKS }
     last = null
+    ranges = []
+    open = []
     at = position = comparisons = writes = 0
   }
 
@@ -84,10 +98,15 @@ export function createReplay(trace: Trace): Replay {
       case Kind.select:
         marks.select = a
         return false
-      case Kind.range:
+      case Kind.range: {
+        while (open.length && !(open.at(-1)!.start <= a && b <= open.at(-1)!.end)) open.pop()
+        const range = { start: a, end: b, depth: open.length }
+        open.push(range)
+        ranges.push(range)
         marks.range = [a, b]
         marks.pivot = null
         return false
+      }
       case Kind.sorted:
         sorted.fill(1, a, b)
         return false
@@ -132,6 +151,9 @@ export function createReplay(trace: Trace): Replay {
     },
     get last() {
       return last
+    },
+    get ranges() {
+      return ranges
     },
     seek(target) {
       const goal = Math.max(0, Math.min(steps, Math.floor(target)))

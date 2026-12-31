@@ -211,10 +211,21 @@ input[type='text'] {
 
 .toolbar {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 
   .segmented {
-    flex: 1;
+    flex: 1 1 15rem;
+  }
+
+  &__code {
+    flex: 0 0 auto;
+    padding-inline: 12px;
+
+    &[aria-pressed='true'] {
+      background: var(--label);
+      color: var(--bg);
+    }
   }
 
   &__sound {

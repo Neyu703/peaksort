@@ -22,6 +22,7 @@ function frame(values: number[], details: Partial<Frame> = {}): Frame {
     sorted: null,
     heat: new Float32Array(values.length),
     last: null,
+    ranges: [],
     ...details,
   }
 }

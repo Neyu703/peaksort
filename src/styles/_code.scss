@@ -1,0 +1,134 @@
+// The running source, shown below the picture and, on wide screens, beside it.
+.code {
+  display: flex;
+  flex: 2;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  min-height: 0;
+
+  // Two lines are reserved, so that nothing jumps while stepping.
+  &__state {
+    min-height: 2.4em;
+    color: var(--label);
+    font-size: 0.8125rem;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__scroll {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+
+  &__lines {
+    width: max-content;
+    min-width: 100%;
+    padding: 4px 0;
+    list-style: none;
+    counter-reset: line;
+    font-size: 0.75rem;
+    line-height: 1.5;
+
+    li {
+      display: flex;
+      gap: 8px;
+      padding-right: 8px;
+      border-left: 3px solid transparent;
+      counter-increment: line;
+      color: var(--label-secondary);
+
+      &::before {
+        content: counter(line);
+        width: 3ch;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+
+      &[aria-current] {
+        border-left-color: var(--focus);
+        background: var(--surface-pressed);
+        color: var(--label);
+      }
+    }
+  }
+
+  code {
+    font-family: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+    white-space: pre;
+  }
+}
+
+.structure {
+  flex: 0 0 auto;
+  width: 100%;
+  height: clamp(48px, 12svh, 96px);
+  fill: none;
+  stroke-width: 1.5;
+
+  path {
+    vector-effect: non-scaling-stroke;
+  }
+
+  &__past {
+    stroke: var(--line);
+  }
+
+  &__node {
+    fill: var(--label-secondary);
+  }
+
+  &__current {
+    stroke: var(--lane);
+    stroke-width: 2.5;
+  }
+
+  circle#{&}__current {
+    fill: var(--lane);
+  }
+
+  &__pivot {
+    stroke: var(--write);
+    stroke-dasharray: 3 3;
+  }
+
+  &__out {
+    opacity: 0.3;
+  }
+}
+
+// Narrow screens: one language at a time, with the room of both.
+@media (max-width: 899px) {
+  .app--code {
+    .lane:not(.lane--chosen) {
+      display: none;
+    }
+
+    .app__lanes {
+      grid-template-rows: minmax(0, 1fr);
+    }
+  }
+}
+
+@media (min-width: 900px) {
+  .toolbar__sides {
+    display: none;
+  }
+
+  .app--code .lane__body {
+    flex-direction: row;
+
+    .lane__stage {
+      flex: 1;
+    }
+
+    .structure {
+      width: 25%;
+      height: auto;
+    }
+  }
+}

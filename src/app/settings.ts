@@ -1,7 +1,7 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
 import { fitLength, supports } from '../core/catalogue'
 import type { Pace } from './schedule'
-import type { Algorithm, Colouring, Config, Distribution, Mode, View } from '../core/types'
+import type { Algorithm, Colouring, Config, Distribution, Mode, Side, View } from '../core/types'
 
 export interface Settings extends Config {
   mode: Mode
@@ -12,6 +12,10 @@ export interface Settings extends Config {
   pace: Pace
   colouring: Colouring
   sound: boolean
+  /** Whether the source code runs along, which needs step mode. */
+  code: boolean
+  /** The language whose code a narrow screen shows. */
+  codeSide: Side
   /** 0 to 1. */
   volume: number
 }
@@ -35,6 +39,8 @@ export const defaultSettings: Settings = {
   pace: 'normal',
   colouring: 'rainbow',
   sound: true,
+  code: false,
+  codeSide: 'rust',
   volume: 0.4,
 }
 
@@ -44,12 +50,16 @@ export const settingsSlice = createSlice({
   reducers: {
     algorithmChosen(state, { payload }: PayloadAction<Algorithm>) {
       state.algorithm = payload
-      if (!supports(payload, state.mode)) state.mode = 'race'
+      if (!supports(payload, state.mode)) {
+        state.mode = 'race'
+        state.code = false
+      }
       state.length = fitLength(state.length, payload, state.mode)
     },
     modeChosen(state, { payload }: PayloadAction<Mode>) {
       if (!supports(state.algorithm, payload)) return
       state.mode = payload
+      if (payload !== 'step') state.code = false
       state.length = fitLength(state.length, state.algorithm, payload)
     },
     lengthChosen(state, { payload }: PayloadAction<number>) {
@@ -75,6 +85,18 @@ export const settingsSlice = createSlice({
     },
     colouringChosen(state, { payload }: PayloadAction<Colouring>) {
       state.colouring = payload
+    },
+    /** Code is followed one operation after the other: turning it on also slows things down. */
+    codeToggled(state) {
+      if (!state.code && !supports(state.algorithm, 'step')) return
+      state.code = !state.code
+      if (!state.code) return
+      state.mode = 'step'
+      state.speed = 2
+      state.length = fitLength(state.length, state.algorithm, 'step')
+    },
+    codeSideChosen(state, { payload }: PayloadAction<Side>) {
+      state.codeSide = payload
     },
     soundToggled(state) {
       state.sound = !state.sound

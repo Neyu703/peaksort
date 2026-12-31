@@ -184,6 +184,12 @@ describe('app', () => {
     expect(button('Watch replay')).toBeTruthy()
   })
 
+  it('puts the code into each lane', () => {
+    start()
+    fireEvent.click(button('Code'))
+    expect(screen.getAllByRole('region', { name: /Source code/ })).toHaveLength(2)
+  })
+
   it('shows an error with a way out', () => {
     const app = start()
     act(() => app.worker('python').reply({ type: 'failed', id: null, message: 'no network' }))

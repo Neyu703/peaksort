@@ -52,6 +52,14 @@ $display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
     font-size: 0.75rem;
   }
 
+  &__body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 4px;
+    min-height: 0;
+  }
+
   &__stage {
     position: relative;
     flex: 1;

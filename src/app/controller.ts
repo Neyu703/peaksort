@@ -225,8 +225,8 @@ export function createController(store: AppStore, connect: Connect, base: string
   }
 
   function draw(side: Side, replay: Replay): void {
-    const { values, marks, sorted, last } = replay
-    showFrame(side, asColumns(values), values.length, { marks: { ...marks }, sorted, last })
+    const { values, marks, sorted, last, ranges } = replay
+    showFrame(side, asColumns(values), values.length, { marks: { ...marks }, sorted, last, ranges })
   }
 
   function move(position: number): void {
