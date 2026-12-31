@@ -82,7 +82,8 @@ export function Stage({ side, label, finished }: { side: Side; label: string; fi
       pending ||= requestAnimationFrame(paint)
     }
     const resize = new ResizeObserver(() => {
-      const ratio = window.devicePixelRatio
+      // Twice the CSS size is sharp enough, and a 3x phone would have more than twice as many pixels to fill.
+      const ratio = Math.min(2, window.devicePixelRatio)
       canvas.width = Math.round(canvas.clientWidth * ratio)
       canvas.height = Math.round(canvas.clientHeight * ratio)
       // Resizing wipes the canvas: repaint at once, or it flickers.
