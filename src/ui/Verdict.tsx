@@ -10,6 +10,8 @@ export function Verdict() {
   const position = useAppSelector((state) => state.race.position)
   const show = useAppSelector((state) => state.race.show)
 
+  const joke = useAppSelector((state) => state.settings.algorithm === 'stalin')
+
   let headline = ''
   let detail = MODES.find((entry) => entry.id === mode)!.note
 
@@ -22,6 +24,9 @@ export function Verdict() {
       headline = 'Both sorted'
       detail = `${formatCount(steps)} identical steps in each language.`
     }
+  } else if (joke && rust.status === 'done' && python.status === 'done') {
+    headline = 'No winner'
+    detail = 'Stalin sort only deletes what is out of line, so there is nothing to compare.'
   } else if (rust.status === 'done' && python.status === 'done' && rust.elapsed !== null && python.elapsed !== null) {
     const times = factor({ elapsed: rust.elapsed, runs: rust.runs }, { elapsed: python.elapsed, runs: python.runs })
     const same = rust.comparisons === python.comparisons && rust.writes === python.writes

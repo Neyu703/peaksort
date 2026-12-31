@@ -84,7 +84,9 @@ class Job:
       if elapsed >= budget:
         break
     host.frame(columns(values), max(comparisons, 0), max(writes, 0))
-    ordered = values == sorted(values, reverse=self.descending)
+    # Stalin sort leaves zeros where it removed values: only what is left has to be in order.
+    kept = [v for v in values if v] if self.algorithm == "stalin" else values
+    ordered = kept == sorted(kept, reverse=self.descending)
     return [comparisons, writes, elapsed / runs, runs, int(ordered)]
 
   def trace(self) -> "array[int]":

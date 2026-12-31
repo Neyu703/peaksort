@@ -105,8 +105,21 @@ pub fn run<H: Host>(task: Task, input: &[u32], budget: f64, host: &mut H) -> Out
     counts,
     elapsed: elapsed / f64::from(runs),
     runs,
-    sorted: values.is_sorted_by(|x, y| if descending { x >= y } else { x <= y }),
+    sorted: ordered(algorithm, &values, descending),
   }
+}
+
+/// Stalin sort leaves zeros where it removed values: only what is left has to be in order.
+fn ordered(algorithm: Algorithm, values: &[u32], descending: bool) -> bool {
+  let kept = if algorithm == Algorithm::Stalin {
+    values
+      .iter()
+      .position(|&value| value == 0)
+      .unwrap_or(values.len())
+  } else {
+    values.len()
+  };
+  values[..kept].is_sorted_by(|x, y| if descending { x >= y } else { x <= y })
 }
 
 /// Every operation of one run as events, or `None` if the input is too large or untraceable.

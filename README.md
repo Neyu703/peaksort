@@ -15,7 +15,7 @@ Rust on top, Python below, each on its own copy.
 - **Code**: the source that is running, with the active line and the values it compares; merge,
   quick and heapsort also show their recursion levels or heap tree.
 - Four views (circle, bars, wheel, picture), rainbow colours by value, sound, ascending or descending.
-- Pick one of 14 algorithms, up to a million values, four kinds of data and a seed.
+- Pick one of 27 algorithms, up to a million values, four kinds of data and a seed.
 
 Keyboard: <kbd>Space</kbd> starts and stops, and in step mode <kbd>.</kbd> steps and <kbd>R</kbd> restarts.
 

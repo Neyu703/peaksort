@@ -152,7 +152,8 @@ export function createController(store: AppStore, connect: Connect, base: string
       channel.again = false
       store.dispatch(actions.running(side))
       // A traced run has its pictures already, so it can be timed like a measurement.
-      const timed = settings.mode === 'measure' || channel.trace !== null
+      // The built-in sort offers no pictures at all, so it is measured properly instead.
+      const timed = settings.mode === 'measure' || settings.algorithm === 'builtin' || channel.trace !== null
       channel.link.send({
         type: 'go',
         id: wanted,

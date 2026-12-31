@@ -3,6 +3,7 @@ import { Provider } from 'react-redux'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { asColumns, clearFrame, showFrame } from '../src/app/frames'
 import { createReplay, Kind, NO_MARKS, type Operation } from '../src/app/replay'
+import { raceSlice } from '../src/app/race'
 import { settingsSlice } from '../src/app/settings'
 import { createStore } from '../src/app/store'
 import { describeOperation } from '../src/code/describe'
@@ -10,6 +11,7 @@ import { SOURCES } from '../src/code/sources'
 import { CodeView } from '../src/ui/CodeView'
 import { Structure } from '../src/ui/Structure'
 import { Toolbar } from '../src/ui/Toolbar'
+import { Verdict } from '../src/ui/Verdict'
 import { events } from './fakes'
 
 const { actions } = settingsSlice
@@ -127,5 +129,18 @@ describe('code switch', () => {
     expect(store.getState().settings).toMatchObject({ code: false, mode: 'race' })
     store.dispatch(actions.codeToggled())
     expect(store.getState().settings.code).toBe(false)
+  })
+})
+
+describe('stalin sort', () => {
+  it('gets no speed verdict', () => {
+    const store = createStore()
+    store.dispatch(actions.algorithmChosen('stalin'))
+    for (const side of ['rust', 'python'] as const) {
+      store.dispatch(raceSlice.actions.finished({ side, comparisons: 1, writes: 1, elapsed: 9, runs: 1, sorted: true }))
+    }
+    within(<Verdict />, store)
+    expect(screen.getByText('No winner')).toBeTruthy()
+    expect(screen.queryByText(/faster/)).toBeNull()
   })
 })

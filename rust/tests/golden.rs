@@ -37,6 +37,8 @@ fn digest(values: impl IntoIterator<Item = u32>) -> u64 {
 fn sizes(algorithm: Algorithm) -> &'static [usize] {
   match algorithm {
     Algorithm::Bogo => &[0, 1, 6, 8],
+    // Stooge sort takes minutes from a few hundred values on.
+    Algorithm::Stooge => &[0, 1, 2, 17, 200],
     _ => &[0, 1, 2, 17, 200, 1000],
   }
 }
