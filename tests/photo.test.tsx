@@ -96,6 +96,19 @@ describe('the picture', () => {
     expect(colours(1)).toBe(colours(1))
   })
 
+  it('is never drawn through a canvas that another lane also uses', () => {
+    fakeMosaic()
+    const used = (fake: Surface) => {
+      const drawImage = vi.spyOn(fake, 'drawImage')
+      drawPicture(fake, scene({}))
+      return drawImage.mock.lastCall![0]
+    }
+    const [rust, python] = [surface().fake, surface().fake]
+    const canvas = used(rust)
+    expect(used(python)).not.toBe(canvas)
+    expect(used(rust)).toBe(canvas)
+  })
+
   it('cannot be chosen for few distinct values', () => {
     const store = createStore()
     store.dispatch(actions.viewChosen('picture'))
