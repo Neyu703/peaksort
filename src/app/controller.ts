@@ -6,7 +6,7 @@ import { BETWEEN_SORTS, createLabRun, playbackLength, type LabRun, type Total } 
 import { createReplay, type Replay } from './replay'
 import { raceSlice, totalSteps, UNSORTED } from './race'
 import { keep, snapshotRecording, traceRecording, type Recording } from './recording'
-import { createSchedule, type Schedule } from './schedule'
+import { createSchedule } from './schedule'
 import { settingsSlice, type Settings } from './settings'
 import type { AppStore } from './store'
 
@@ -54,6 +54,20 @@ interface Channel {
   again: boolean
 }
 
+/** The far end of the timeline of a playback. */
+export const TIMELINE = 1000
+
+/** Finished runs on their way over the screen. */
+interface Playback {
+  /** Milliseconds on screen so far, and in all. */
+  clock: number
+  length: number
+  scale: number
+  sides: Side[]
+  /** Shows the state at `clock`; `Infinity` for the end. */
+  draw: (clock: number) => void
+}
+
 export interface Controller {
   /** Spawns both workers and follows the settings. */
   open: () => void
@@ -72,6 +86,8 @@ export interface Controller {
   pause: () => void
   step: () => void
   restart: () => void
+  /** Jumps along the timeline and stays there: a step in step mode, else 0 to `TIMELINE`. */
+  seek: (position: number) => void
   /** Advances playback by the elapsed time. */
   tick: (milliseconds: number) => void
   /** The page is in view again: Labs goes on where it paused. */
@@ -92,11 +108,20 @@ export function createController(
   let starting = new Set<Side>()
   let due = 0
   let tour: { index: number; hold: number; before: Settings } | null = null
-  let show: { schedule: Schedule; clock: number; sides: Set<Side> } | null = null
-  /** The Labs run, kept after it is over to be watched again. `playback` is set while it is on screen. */
-  let lab: { run: LabRun; playback: { clock: number; length: number } | null } | null = null
+  /** The runs on screen, kept after their end so that they can be wound back. */
+  let playback: Playback | null = null
+  /** The Labs run, kept after it is over to be watched again. */
+  let lab: { run: LabRun } | null = null
+
+  /** Forgets the playback: what it would draw is no longer there. */
+  function drop(): void {
+    if (!playback) return
+    playback = null
+    store.dispatch(actions.scrubbed(null))
+  }
 
   function spawn(side: Side): void {
+    drop()
     const before = channels.get(side)
     before?.link.close()
     const link = connect(
@@ -161,7 +186,8 @@ export function createController(
     wanted += 1
     starting = new Set()
     due = 0
-    show = lab = null
+    drop()
+    lab = null
     store.dispatch(actions.labbed(null))
     store.dispatch(actions.stopped())
     store.dispatch(actions.recorded(false))
@@ -203,7 +229,7 @@ export function createController(
 
   function startLab(): void {
     starting = new Set()
-    lab = { run: createLabRun(settings.rounds), playback: null }
+    lab = { run: createLabRun(settings.rounds) }
     store.dispatch(actions.labbed({ python: 0, share: 0, rust: 0, total: null }))
     for (const side of SIDES) store.dispatch(actions.running(side))
     pump()
@@ -211,7 +237,7 @@ export function createController(
 
   /** Gives every idle side its next run. A hidden page gets none, so nothing is sorted unseen. */
   function pump(): void {
-    if (!lab || lab.playback || lab.run.over() || !store.getState().race.active || hidden()) return
+    if (!lab || lab.run.over() || !store.getState().race.active || hidden()) return
     for (const [side, channel] of channels) {
       if (channel.sorting) continue
       const budget = lab.run.next(side)
@@ -259,32 +285,46 @@ export function createController(
     playLab()
   }
 
+  /** Puts a playback on screen, from its start. */
+  function enter(next: Playback): void {
+    playback = next
+    next.clock = 0
+    store.dispatch(actions.showing({ scale: next.scale, sides: next.sides }))
+  }
+
+  /** Moves the playback to a point in time on screen, forwards or back. */
+  function jump(clock: number): void {
+    const current = playback!
+    current.clock = Math.max(0, Math.min(current.length, clock))
+    const done = current.clock >= current.length
+    store.dispatch(actions.scrubbed(done ? 1 : current.clock / current.length))
+    current.draw(done ? Infinity : current.clock)
+    if (done) store.dispatch(actions.stopped())
+  }
+
   function playLab(): void {
     const { run } = lab!
     const total = run.at(Infinity).time
     const length = playbackLength(total)
-    lab!.playback = { clock: 0, length }
-    // A run too quick for the clock has no scale of its own.
-    store.dispatch(actions.showing({ scale: length / Math.max(total, 0.001), sides: [...SIDES] }))
-    advanceLab(0)
-  }
-
-  function advanceLab(milliseconds: number): void {
-    const { run, playback } = lab!
-    playback!.clock += milliseconds
-    const total = run.at(Infinity).time
-    const done = playback!.clock >= playback!.length
-    const moment = run.at(done ? Infinity : (total * playback!.clock) / playback!.length)
-    const final = run.at(Infinity).rust
-    store.dispatch(actions.labbed({ python: moment.python, share: moment.share, rust: moment.rust, total: final }))
-    for (const side of SIDES) {
-      const { comparisons, writes } = run.result(side)
-      store.dispatch(actions.shown({ side, hurried: false, elapsed: moment.time, comparisons, writes }))
-    }
-    if (!done) return
-    lab!.playback = null
-    for (const side of SIDES) store.dispatch(actions.finished({ side, ...run.result(side) }))
-    store.dispatch(actions.stopped())
+    enter({
+      clock: 0,
+      length,
+      // A run too quick for the clock has no scale of its own.
+      scale: length / Math.max(total, 0.001),
+      sides: [...SIDES],
+      draw(clock) {
+        const done = clock === Infinity
+        const moment = run.at(done ? Infinity : (total * clock) / length)
+        const final = run.at(Infinity).rust
+        store.dispatch(actions.labbed({ python: moment.python, share: moment.share, rust: moment.rust, total: final }))
+        for (const side of SIDES) {
+          const { comparisons, writes } = run.result(side)
+          store.dispatch(actions.shown({ side, hurried: false, elapsed: moment.time, comparisons, writes }))
+          if (done) store.dispatch(actions.finished({ side, ...run.result(side) }))
+        }
+      },
+    })
+    jump(0)
   }
 
   /** Throws away a Labs run that is still being measured. */
@@ -315,46 +355,50 @@ export function createController(
   }
 
   function play(): void {
-    const sides = new Set<Side>()
+    const sides: Side[] = []
     const times: Partial<Record<Side, number>> = {}
     for (const [side, channel] of channels) {
       channel.recording ??= record(side, channel)
       if (!channel.recording) continue
-      sides.add(side)
+      sides.push(side)
       times[side] = channel.result!.elapsed
     }
-    show = { schedule: createSchedule(times, settings.pace), clock: 0, sides }
-    store.dispatch(actions.showing({ scale: show.schedule.scale, sides: [...sides] }))
+    const schedule = createSchedule(times, settings.pace)
+    /** The sides that have been reported as finished at the current point. */
+    const over = new Set<Side>()
+    enter({
+      clock: 0,
+      length: schedule.length,
+      scale: schedule.scale,
+      sides,
+      draw(clock) {
+        for (const side of sides) {
+          const channel = channels.get(side)!
+          const { share, hurried } = schedule.at(side, clock)
+          if (share >= 1 && over.has(side)) continue
+          const result = channel.result!
+          const { comparisons, writes } = channel.recording!.show(share)
+          store.dispatch(actions.shown({ side, hurried, elapsed: share * result.elapsed, comparisons, writes }))
+          if (share < 1) {
+            over.delete(side)
+            continue
+          }
+          over.add(side)
+          const { elapsed, runs, sorted } = result
+          store.dispatch(
+            actions.finished({
+              side,
+              comparisons: result.comparisons,
+              writes: result.writes,
+              elapsed,
+              runs,
+              sorted,
+            }),
+          )
+        }
+      },
+    })
     for (const side of sides) channels.get(side)!.recording!.show(0)
-  }
-
-  function advance(milliseconds: number): void {
-    const current = show!
-    current.clock += milliseconds
-    for (const side of current.sides) {
-      const channel = channels.get(side)!
-      const { share, hurried } = current.schedule.at(side, current.clock)
-      const result = channel.result!
-      const counts = channel.recording!.show(share)
-      const { comparisons, writes } = counts
-      store.dispatch(actions.shown({ side, hurried, elapsed: share * result.elapsed, comparisons, writes }))
-      if (share < 1) continue
-      current.sides.delete(side)
-      const { elapsed, runs, sorted } = result
-      store.dispatch(
-        actions.finished({
-          side,
-          comparisons: result.comparisons,
-          writes: result.writes,
-          elapsed,
-          runs,
-          sorted,
-        }),
-      )
-    }
-    if (current.sides.size) return
-    show = null
-    store.dispatch(actions.stopped())
   }
 
   function draw(side: Side, replay: Replay): void {
@@ -497,6 +541,7 @@ export function createController(
     channel.busy = channel.sorting = false
     starting.delete(side)
     abortLab()
+    drop()
     store.dispatch(actions.failed({ side, message: reason }))
     release()
     settle()
@@ -514,7 +559,12 @@ export function createController(
         )
         const repaced = next.pace !== settings.pace
         settings = next
-        if (repaced && show) play()
+        if (repaced && playback && !lab) {
+          // At another pace the timeline is another one: start over, or end up where it was.
+          const playing = !!store.getState().race.show
+          play()
+          if (!playing) jump(Infinity)
+        }
         if (fresh) {
           // A worker that is still sorting old data cannot hear anything: replace it.
           for (const [side, channel] of channels) {
@@ -529,14 +579,15 @@ export function createController(
       if (settings.mode === 'step') return
       starting = new Set(SIDES.filter((side) => store.getState().race.lanes[side].status !== 'failed'))
       if (!starting.size || (settings.mode === 'labs' && starting.size < SIDES.length)) return
+      drop()
       lab = null
       store.dispatch(actions.labbed(null))
       store.dispatch(actions.started())
       release()
     },
     stop() {
-      if (lab?.playback) {
-        advanceLab(Infinity)
+      if (store.getState().race.show) {
+        jump(Infinity)
         return
       }
       if (lab && !lab.run.over()) {
@@ -545,10 +596,6 @@ export function createController(
           else store.dispatch(actions.prepared({ side, steps: 0 }))
         }
         abortLab()
-        return
-      }
-      if (show) {
-        advance(Infinity)
         return
       }
       starting = new Set()
@@ -575,6 +622,7 @@ export function createController(
         return
       }
       // Measuring takes no pictures: sort once more to get them, and keep the measured times.
+      drop()
       store.dispatch(actions.started())
       for (const [side, channel] of missing) {
         channel.again = true
@@ -590,6 +638,10 @@ export function createController(
     },
     play() {
       const { race } = store.getState()
+      if (race.show) {
+        store.dispatch(actions.played(true))
+        return
+      }
       if (!totalSteps(race)) return
       if (race.position >= totalSteps(race)) move(0)
       due = store.getState().race.position
@@ -626,17 +678,28 @@ export function createController(
       store.dispatch(actions.played(false))
       move(0)
     },
+    seek(position) {
+      store.dispatch(actions.played(false))
+      if (totalSteps(store.getState().race)) {
+        move(position)
+        return
+      }
+      if (!playback) return
+      // Wound back after the end: the same playback, on screen again.
+      if (!store.getState().race.show) {
+        if (position >= TIMELINE) return
+        enter(playback)
+        store.dispatch(actions.played(false))
+      }
+      jump((playback.length * position) / TIMELINE)
+    },
     resume: pump,
     tick(milliseconds) {
-      if (lab?.playback) {
-        advanceLab(milliseconds)
-        return
-      }
-      if (show) {
-        advance(milliseconds)
-        return
-      }
       const { race } = store.getState()
+      if (race.show) {
+        if (race.playing) jump(playback!.clock + milliseconds)
+        return
+      }
       if (!race.playing) return
       // Speed 0 means: fit the whole run into the same few seconds.
       const speed = settings.speed || totalSteps(race) / SHOW_SECONDS

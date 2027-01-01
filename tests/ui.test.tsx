@@ -133,6 +133,50 @@ describe('app', () => {
     expect(button('Run again')).toBeTruthy()
   })
 
+  it('pauses the replay and winds it with the timeline', () => {
+    const app = start()
+    const slider = screen.getByLabelText<HTMLInputElement>('Timeline')
+    expect(slider.disabled).toBe(true)
+    expect(screen.getByText('No run to wind through yet')).toBeTruthy()
+    act(() => {
+      for (const side of ['rust', 'python'] as const) {
+        app.ready(side)
+        app.prepared(side, undefined, true)
+      }
+    })
+    fireEvent.click(button('Start race'))
+    act(() => {
+      app.done('rust', 10)
+      app.done('python', 420)
+    })
+    fireEvent.click(button('Pause'))
+    expect(app.store.getState().race.playing).toBe(false)
+    fireEvent.click(button('Resume'))
+    expect(app.store.getState().race.playing).toBe(true)
+    press(' ')
+    expect(app.store.getState().race.playing).toBe(false)
+    fireEvent.change(slider, { target: { value: '500' } })
+    expect(screen.getByText('50 % of the replay')).toBeTruthy()
+    press(' ')
+    expect(app.store.getState().race.playing).toBe(true)
+    fireEvent.click(button('Skip'))
+    expect(screen.getByText('100 % of the replay')).toBeTruthy()
+    fireEvent.change(slider, { target: { value: '0' } })
+    expect(button('Resume')).toBeTruthy()
+  })
+
+  it('winds through the steps', () => {
+    const app = start({ mode: 'step' })
+    act(() => {
+      for (const side of ['rust', 'python'] as const) {
+        app.ready(side)
+        app.prepared(side, undefined, true)
+      }
+    })
+    fireEvent.change(screen.getByLabelText('Timeline'), { target: { value: '2' } })
+    expect(screen.getByText('Step 2 of 4')).toBeTruthy()
+  })
+
   function finish(
     rust: number,
     python: number,

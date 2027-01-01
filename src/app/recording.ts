@@ -48,7 +48,8 @@ export function snapshotRecording(
       if (share >= 1) index = snapshots.length - 1
       else while (index + 1 < snapshots.length && snapshots[index + 1]!.elapsed <= share * total) index += 1
       const snapshot = snapshots[index]
-      if (index < shown || !snapshot) showFrame(side, start, length)
+      if (!snapshot) showFrame(side, start, length)
+      else if (index < shown) showFrame(side, snapshot.columns, length)
       else if (index > shown) trailFrame(side, snapshot.columns, length)
       shown = index
       if (share >= 1) return result

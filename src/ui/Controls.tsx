@@ -133,9 +133,24 @@ export function Transport() {
   return (
     <div className="transport">
       {active ? (
-        <button type="button" className="button button--primary" onClick={() => dispatch(commands.stop())}>
-          {show ? 'Skip' : 'Stop'}
-        </button>
+        <>
+          {show && (
+            <button
+              type="button"
+              className="button button--primary"
+              onClick={() => dispatch(playing ? commands.pause() : commands.play())}
+            >
+              {playing ? 'Pause' : 'Resume'}
+            </button>
+          )}
+          <button
+            type="button"
+            className={show ? 'button' : 'button button--primary'}
+            onClick={() => dispatch(commands.stop())}
+          >
+            {show ? 'Skip' : 'Stop'}
+          </button>
+        </>
       ) : (
         <button
           type="button"

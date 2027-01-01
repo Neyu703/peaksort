@@ -20,6 +20,8 @@ export interface Moment {
 export interface Schedule {
   /** Milliseconds on screen per measured millisecond. */
   scale: number
+  /** Milliseconds on screen until both sides have arrived. */
+  length: number
   at: (side: Side, clock: number) => Moment
 }
 
@@ -30,8 +32,11 @@ export function createSchedule(times: Partial<Record<Side, number>>, pace: Pace)
   const scale = pace === 'real' ? 1 : LEAD_MS[pace] / Math.min(...measured)
   const boundary = Math.min(...measured) * scale + HOLD_MS
 
+  const longest = Math.max(...measured) * scale
+
   return {
     scale,
+    length: pace === 'real' ? longest : Math.min(longest, boundary + REST_MS),
     at(side, clock) {
       const natural = Math.max(times[side] ?? 0, 0.001) * scale
       if (pace === 'real' || natural <= boundary + REST_MS || clock <= boundary) {

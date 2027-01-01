@@ -59,7 +59,10 @@ describe('recording', () => {
     expect(value()).toBe(2)
     expect(recording.show(1)).toBe(result)
     expect(value()).toBe(3)
+    // Back again: the picture of that moment, not the start.
     recording.show(0.6)
+    expect(value()).toBe(2)
+    recording.show(0.4)
     expect(value()).toBe(1)
   })
 

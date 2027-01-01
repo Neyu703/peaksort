@@ -24,6 +24,8 @@ export interface Race {
   playing: boolean
   /** The measured runs being played back, or `null`. */
   show: Show | null
+  /** How far the playback is along its timeline, 0 to 1, or `null` without one. */
+  scrub: number | null
   /** There are two finished runs that can be watched (again). */
   watchable: boolean
   /** Which algorithm of the show is on, or `null` outside the show. */
@@ -68,6 +70,7 @@ export const initialRace: Race = {
   position: 0,
   playing: false,
   show: null,
+  scrub: null,
   watchable: false,
   tour: null,
   lab: null,
@@ -107,6 +110,7 @@ export const raceSlice = createSlice({
     started(state) {
       state.active = true
       state.watchable = false
+      state.scrub = null
     },
     /** Playback begins: the sides taking part go back to the start of their runs. */
     showing(state, { payload }: PayloadAction<{ scale: number; sides: Side[] }>) {
@@ -132,8 +136,12 @@ export const raceSlice = createSlice({
       }>,
     ) {
       const { side, hurried, ...progress } = payload
-      Object.assign(state.lanes[side], progress)
+      // Winding back takes a finished side back into its run.
+      Object.assign(state.lanes[side], progress, { status: 'running' })
       if (state.show) state.show.hurried[side] = hurried
+    },
+    scrubbed(state, { payload }: PayloadAction<number | null>) {
+      state.scrub = payload
     },
     running(state, { payload }: PayloadAction<Side>) {
       const target = state.lanes[payload]

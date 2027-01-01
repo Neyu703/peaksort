@@ -23,6 +23,7 @@ export const commands = {
   pause: () => command((c) => c.pause()),
   step: () => command((c) => c.step(), true),
   restart: () => command((c) => c.restart()),
+  seek: (position: number) => command((c) => c.seek(position)),
   tick: (milliseconds: number) => command((c) => c.tick(milliseconds)),
   resume: () => command((c) => c.resume()),
   unlock: () => command(() => undefined, true),

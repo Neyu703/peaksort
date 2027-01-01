@@ -4,6 +4,7 @@ import { useAppDispatch, useAppSelector } from '../app/store'
 import { Controls, Transport } from './Controls'
 import { Lane } from './Lane'
 import { Legend } from './Legend'
+import { Timeline } from './Timeline'
 import { Toolbar } from './Toolbar'
 import { Verdict } from './Verdict'
 import { Work } from './Work'
@@ -16,6 +17,7 @@ function useShortcuts(): void {
   const mode = useAppSelector((state) => state.settings.mode)
   const active = useAppSelector((state) => state.race.active)
   const playing = useAppSelector((state) => state.race.playing)
+  const replaying = useAppSelector((state) => state.race.show !== null)
 
   useEffect(() => {
     function press(event: KeyboardEvent): void {
@@ -24,14 +26,14 @@ function useShortcuts(): void {
       const key = event.key.toLowerCase()
       if (key === ' ') {
         event.preventDefault()
-        if (mode === 'step') dispatch(playing ? commands.pause() : commands.play())
+        if (mode === 'step' || replaying) dispatch(playing ? commands.pause() : commands.play())
         else dispatch(active ? commands.stop() : commands.start())
       } else if (mode === 'step' && key === '.') dispatch(commands.step())
       else if (mode === 'step' && key === 'r') dispatch(commands.restart())
     }
     addEventListener('keydown', press)
     return () => removeEventListener('keydown', press)
-  }, [dispatch, mode, active, playing])
+  }, [dispatch, mode, active, playing, replaying])
 }
 
 function usePlayback(): void {
@@ -84,6 +86,7 @@ export function App() {
       <div className="app__panel">
         <Work />
         <Verdict />
+        <Timeline />
         <Transport />
         {!labs && <Legend />}
         <Controls />

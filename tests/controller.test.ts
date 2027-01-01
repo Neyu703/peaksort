@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { asColumns, readFrame, watchFrame } from '../src/app/frames'
 import { connectWith, type WorkerLike } from '../src/app/connect'
 import { keepStorage, registerWorker } from '../src/app/offline'
-import { MEASURE_MS, SHOW_SECONDS, snapshotTick, TIMING_MS, TOUR_HOLD_MS } from '../src/app/controller'
+import { MEASURE_MS, SHOW_SECONDS, snapshotTick, TIMELINE, TIMING_MS, TOUR_HOLD_MS } from '../src/app/controller'
 import { TOUR } from '../src/core/catalogue'
 import { createReplay } from '../src/app/replay'
 import { commands } from '../src/app/commands'
@@ -181,6 +181,17 @@ describe('stepping', () => {
     return app
   }
 
+  it('jumps to any step of the timeline and pauses there', () => {
+    const { controller, store, prepared } = loaded({ mode: 'step' })
+    prepared('rust', 1, true)
+    prepared('python', 1, true)
+    controller.play()
+    controller.seek(2)
+    expect(store.getState().race).toMatchObject({ position: 2, playing: false })
+    controller.seek(0)
+    expect(store.getState().race.position).toBe(0)
+  })
+
   it('replays both traces in step', () => {
     const { controller, store, lanes, prepared } = stepping()
     controller.step()
@@ -297,6 +308,50 @@ describe('playing a race back', () => {
     store.dispatch(actions.seedChosen(7))
     expect(store.getState().race).toMatchObject({ show: null, watchable: false })
     controller.watch()
+    expect(store.getState().race.active).toBe(false)
+  })
+
+  it('winds the replay back and forth, also after it is over', () => {
+    const { controller, store, lanes } = measured()
+    const race = () => store.getState().race
+    controller.tick(2000)
+    controller.pause()
+    controller.tick(2000)
+    expect(lanes().rust.elapsed).toBe(5)
+    controller.seek(0)
+    expect(race()).toMatchObject({ scrub: 0, playing: false, active: true })
+    expect(lanes().rust).toMatchObject({ status: 'running', elapsed: 0 })
+    controller.play()
+    controller.tick(4000)
+    expect(lanes().rust.status).toBe('done')
+    controller.seek(0)
+    expect(lanes().rust.status).toBe('running')
+    controller.stop()
+    expect(race()).toMatchObject({ scrub: 1, active: false, show: null })
+    // Already at the end: nothing to show again.
+    controller.seek(TIMELINE)
+    expect(race().active).toBe(false)
+    controller.seek(0)
+    expect(race()).toMatchObject({ scrub: 0, active: true, playing: false })
+    expect(lanes().python.elapsed).toBe(0)
+    controller.seek(TIMELINE)
+    expect(race()).toMatchObject({ scrub: 1, active: false })
+    expect(lanes().python).toMatchObject({ status: 'done', elapsed: 400 })
+  })
+
+  it('changes the pace of a finished replay without starting it again', () => {
+    const { controller, store } = measured()
+    controller.stop()
+    store.dispatch(actions.paceChosen('slow'))
+    expect(store.getState().race).toMatchObject({ scrub: 1, active: false, show: null })
+  })
+
+  it('has no timeline to wind once the data is gone', () => {
+    const { controller, store, worker } = measured()
+    controller.stop()
+    worker('rust').crash('gone')
+    expect(store.getState().race.scrub).toBeNull()
+    controller.seek(0)
     expect(store.getState().race.active).toBe(false)
   })
 
