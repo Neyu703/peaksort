@@ -82,6 +82,20 @@ $display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
     height: 100%;
   }
 
+  // The cells of Labs leave room for the count below them.
+  &__canvas--tally {
+    height: calc(100% - 1.75rem);
+  }
+
+  &__count {
+    position: absolute;
+    bottom: 2px;
+    left: 0;
+    color: var(--lane);
+    font: 600 1.25rem/1.2 $display;
+    font-variant-numeric: tabular-nums;
+  }
+
   &__overlay {
     position: absolute;
     inset: 0;

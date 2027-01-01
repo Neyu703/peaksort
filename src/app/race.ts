@@ -28,6 +28,17 @@ export interface Race {
   watchable: boolean
   /** Which algorithm of the show is on, or `null` outside the show. */
   tour: number | null
+  /** How far both sides are in Labs, or `null` without a Labs run. */
+  lab: LabProgress | null
+}
+
+export interface LabProgress {
+  python: number
+  /** How far Python is into its next sort, 0 to 1. */
+  share: number
+  rust: number
+  /** Rust's final count, once it is known. */
+  total: number | null
 }
 
 export type Counts = Record<Side, number>
@@ -59,6 +70,7 @@ export const initialRace: Race = {
   show: null,
   watchable: false,
   tour: null,
+  lab: null,
 }
 
 function reset(target: Lane): void {
@@ -142,6 +154,9 @@ export const raceSlice = createSlice({
     failed(state, { payload }: PayloadAction<{ side: Side; message: string }>) {
       state.lanes[payload.side].status = 'failed'
       state.lanes[payload.side].error = payload.message
+    },
+    labbed(state, { payload }: PayloadAction<LabProgress | null>) {
+      state.lab = payload
     },
     toured(state, { payload }: PayloadAction<number | null>) {
       state.tour = payload

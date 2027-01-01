@@ -2,6 +2,7 @@ import { TOUR, TRACE_LIMIT, tourLength } from '../core/catalogue'
 import { SIDES, type Config, type Side } from '../core/types'
 import type { Done, FromWorker, Progress, ToWorker, Trace } from '../worker/protocol'
 import { asColumns, clearFrame, showFrame } from './frames'
+import { BETWEEN_SORTS, createLabRun, playbackLength, type LabRun, type Total } from './labs'
 import { createReplay, type Replay } from './replay'
 import { raceSlice, totalSteps, UNSORTED } from './race'
 import { keep, snapshotRecording, traceRecording, type Recording } from './recording'
@@ -73,9 +74,17 @@ export interface Controller {
   restart: () => void
   /** Advances playback by the elapsed time. */
   tick: (milliseconds: number) => void
+  /** The page is in view again: Labs goes on where it paused. */
+  resume: () => void
 }
 
-export function createController(store: AppStore, connect: Connect, base: string, offline: () => boolean): Controller {
+export function createController(
+  store: AppStore,
+  connect: Connect,
+  base: string,
+  offline: () => boolean,
+  hidden: () => boolean,
+): Controller {
   const channels = new Map<Side, Channel>()
   const { actions } = raceSlice
   let wanted = 0
@@ -84,6 +93,8 @@ export function createController(store: AppStore, connect: Connect, base: string
   let due = 0
   let tour: { index: number; hold: number; before: Settings } | null = null
   let show: { schedule: Schedule; clock: number; sides: Set<Side> } | null = null
+  /** The Labs run, kept after it is over to be watched again. `playback` is set while it is on screen. */
+  let lab: { run: LabRun; playback: { clock: number; length: number } | null } | null = null
 
   function spawn(side: Side): void {
     const before = channels.get(side)
@@ -150,7 +161,8 @@ export function createController(store: AppStore, connect: Connect, base: string
     wanted += 1
     starting = new Set()
     due = 0
-    show = null
+    show = lab = null
+    store.dispatch(actions.labbed(null))
     store.dispatch(actions.stopped())
     store.dispatch(actions.recorded(false))
     store.dispatch(actions.moved({ position: 0, counts: {} }))
@@ -165,6 +177,10 @@ export function createController(store: AppStore, connect: Connect, base: string
   function release(): void {
     const loaded = [...starting].filter((side) => channels.get(side)!.ready)
     if (!loaded.length || loaded.some((side) => channels.get(side)!.has !== wanted)) return
+    if (settings.mode === 'labs') {
+      startLab()
+      return
+    }
     for (const side of loaded) {
       const channel = channels.get(side)!
       starting.delete(side)
@@ -183,6 +199,100 @@ export function createController(store: AppStore, connect: Connect, base: string
         budget: timed ? MEASURE_MS : 0,
       })
     }
+  }
+
+  function startLab(): void {
+    starting = new Set()
+    lab = { run: createLabRun(settings.rounds), playback: null }
+    store.dispatch(actions.labbed({ python: 0, share: 0, rust: 0, total: null }))
+    for (const side of SIDES) store.dispatch(actions.running(side))
+    pump()
+  }
+
+  /** Gives every idle side its next run. A hidden page gets none, so nothing is sorted unseen. */
+  function pump(): void {
+    if (!lab || lab.playback || lab.run.over() || !store.getState().race.active || hidden()) return
+    for (const [side, channel] of channels) {
+      if (channel.sorting) continue
+      const budget = lab.run.next(side)
+      if (budget === null) continue
+      channel.busy = channel.sorting = true
+      if (side === 'rust') channel.link.send({ type: 'go', id: wanted, tick: 0, budget })
+      else channel.link.send({ type: 'go', id: wanted, tick: BETWEEN_SORTS, budget, rounds: lab.run.rounds })
+    }
+  }
+
+  /** Python has finished one more of its sorts. */
+  function lapped(total: Omit<Total, 'runs'>): void {
+    const runs = lab!.run.at(Infinity).python + 1
+    lab!.run.reach('python', { ...total, runs })
+    advanced('python')
+  }
+
+  function counted(side: Side, done: Done): void {
+    const { run } = lab!
+    if (!done.sorted) {
+      abortLab()
+      store.dispatch(actions.failed({ side, message: UNSORTED }))
+      return
+    }
+    // Python's sorts have been counted one by one: its answer has the last word on them.
+    if (side === 'rust') run.add(side, done)
+    else {
+      const { elapsed, runs, comparisons, writes } = done
+      run.reach(side, { time: elapsed * runs, runs, comparisons, writes })
+    }
+    advanced(side)
+  }
+
+  function advanced(side: Side): void {
+    const { run } = lab!
+    const { elapsed, runs, comparisons, writes } = run.result(side)
+    store.dispatch(actions.progressed({ side, comparisons, writes, elapsed: elapsed * runs }))
+    const { python, rust } = run.at(Infinity)
+    store.dispatch(actions.labbed({ python, share: 0, rust, total: null }))
+    if (!run.over()) {
+      pump()
+      return
+    }
+    store.dispatch(actions.recorded(true))
+    playLab()
+  }
+
+  function playLab(): void {
+    const { run } = lab!
+    const total = run.at(Infinity).time
+    const length = playbackLength(total)
+    lab!.playback = { clock: 0, length }
+    // A run too quick for the clock has no scale of its own.
+    store.dispatch(actions.showing({ scale: length / Math.max(total, 0.001), sides: [...SIDES] }))
+    advanceLab(0)
+  }
+
+  function advanceLab(milliseconds: number): void {
+    const { run, playback } = lab!
+    playback!.clock += milliseconds
+    const total = run.at(Infinity).time
+    const done = playback!.clock >= playback!.length
+    const moment = run.at(done ? Infinity : (total * playback!.clock) / playback!.length)
+    const final = run.at(Infinity).rust
+    store.dispatch(actions.labbed({ python: moment.python, share: moment.share, rust: moment.rust, total: final }))
+    for (const side of SIDES) {
+      const { comparisons, writes } = run.result(side)
+      store.dispatch(actions.shown({ side, hurried: false, elapsed: moment.time, comparisons, writes }))
+    }
+    if (!done) return
+    lab!.playback = null
+    for (const side of SIDES) store.dispatch(actions.finished({ side, ...run.result(side) }))
+    store.dispatch(actions.stopped())
+  }
+
+  /** Throws away a Labs run that is still being measured. */
+  function abortLab(): void {
+    if (!lab || lab.run.over()) return
+    lab = null
+    store.dispatch(actions.labbed(null))
+    store.dispatch(actions.stopped())
   }
 
   /** After each answer: once nothing is left to wait for, play the race back or stop. */
@@ -322,6 +432,7 @@ export function createController(store: AppStore, connect: Connect, base: string
     if (message.type === 'failed') {
       channel.busy = channel.sorting = false
       if (message.id === null || message.id === wanted) {
+        abortLab()
         starting.delete(side)
         store.dispatch(actions.failed({ side, message: message.message }))
         release()
@@ -337,6 +448,14 @@ export function createController(store: AppStore, connect: Connect, base: string
     if (message.type === 'prepared') {
       channel.has = message.id
       prepared(side, channel, message.columns, message.trace)
+    } else if (settings.mode === 'labs') {
+      // Pictures are of no use here, and neither is a run nobody waits for any more.
+      if (!lab || lab.run.over()) return
+      if (message.type === 'done') counted(side, message)
+      else if (side === 'python') {
+        const { elapsed: time, comparisons, writes } = message
+        lapped({ time, comparisons, writes })
+      }
     } else if (channel.timing) {
       if (message.type === 'frame') return
       channel.timing = false
@@ -377,6 +496,7 @@ export function createController(store: AppStore, connect: Connect, base: string
     channel.ready = false
     channel.busy = channel.sorting = false
     starting.delete(side)
+    abortLab()
     store.dispatch(actions.failed({ side, message: reason }))
     release()
     settle()
@@ -389,7 +509,7 @@ export function createController(store: AppStore, connect: Connect, base: string
       store.subscribe(() => {
         const next = store.getState().settings
         if (next === settings) return
-        const fresh = (['algorithm', 'length', 'distribution', 'seed', 'descending', 'mode'] as const).some(
+        const fresh = (['algorithm', 'length', 'distribution', 'seed', 'descending', 'mode', 'rounds'] as const).some(
           (key) => next[key] !== settings[key],
         )
         const repaced = next.pace !== settings.pace
@@ -408,11 +528,25 @@ export function createController(store: AppStore, connect: Connect, base: string
     start() {
       if (settings.mode === 'step') return
       starting = new Set(SIDES.filter((side) => store.getState().race.lanes[side].status !== 'failed'))
-      if (!starting.size) return
+      if (!starting.size || (settings.mode === 'labs' && starting.size < SIDES.length)) return
+      lab = null
+      store.dispatch(actions.labbed(null))
       store.dispatch(actions.started())
       release()
     },
     stop() {
+      if (lab?.playback) {
+        advanceLab(Infinity)
+        return
+      }
+      if (lab && !lab.run.over()) {
+        for (const [side, channel] of channels) {
+          if (channel.sorting) spawn(side)
+          else store.dispatch(actions.prepared({ side, steps: 0 }))
+        }
+        abortLab()
+        return
+      }
       if (show) {
         advance(Infinity)
         return
@@ -429,6 +563,10 @@ export function createController(store: AppStore, connect: Connect, base: string
     },
     watch() {
       if (!store.getState().race.watchable || store.getState().race.active) return
+      if (lab) {
+        playLab()
+        return
+      }
       const missing = [...channels].filter(
         ([, channel]) => channel.result && !channel.trace && !channel.snapshots.length,
       )
@@ -488,7 +626,12 @@ export function createController(store: AppStore, connect: Connect, base: string
       store.dispatch(actions.played(false))
       move(0)
     },
+    resume: pump,
     tick(milliseconds) {
+      if (lab?.playback) {
+        advanceLab(milliseconds)
+        return
+      }
       if (show) {
         advance(milliseconds)
         return

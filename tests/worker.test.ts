@@ -168,7 +168,7 @@ describe('python bridge', () => {
     const made = engine.prepare(config)
     expect(made.values()).toEqual(new Uint32Array([1]))
     expect(made.columns()).toEqual(new Uint32Array([1, 1]))
-    expect(made.run({} as Host, 0, 0)).toEqual([1, 2, 3, 4, 1])
+    expect(made.run({} as Host, 0, 0, 0)).toEqual([1, 2, 3, 4, 1])
     expect(made.trace()).toEqual(new Int32Array([1, 2, 3]))
     made.free()
     expect(job.destroy).toHaveBeenCalled()
@@ -177,6 +177,6 @@ describe('python bridge', () => {
   it('rejects unexpected types', () => {
     const bad = mountPython(interpreter({ trace: [1], run: ['x'] }).python, {}).prepare(config)
     expect(() => bad.trace()).toThrow(TypeError)
-    expect(() => bad.run({} as Host, 0, 0)).toThrow(TypeError)
+    expect(() => bad.run({} as Host, 0, 0, 0)).toThrow(TypeError)
   })
 })

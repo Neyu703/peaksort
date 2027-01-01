@@ -66,8 +66,11 @@ class Job:
   def columns(self) -> "array[int]":
     return columns(self.input)
 
-  def run(self, host: Host, budget: float, tick: int = 0) -> list[float]:
+  def run(self, host: Host, budget: float, tick: int = 0, rounds: int = 0) -> list[float]:
     """Sorts fresh copies until `budget` milliseconds have passed, at least once.
+
+    With `rounds` it sorts exactly that often instead, back to back, and offers a snapshot between
+    two sorts: sorts started one by one after a pause are measured slower than they are.
 
     Returns `[comparisons, writes, elapsed, runs, sorted]`, with counts of -1 for the built-in sort.
     """
@@ -89,8 +92,10 @@ class Job:
         comparisons, writes = tracker.comparisons, tracker.writes
       runs += 1
       elapsed = host.elapsed()
-      if elapsed >= budget:
+      if runs >= rounds if rounds else elapsed >= budget:
         break
+      if rounds and host.due():
+        host.frame(columns(values), max(comparisons, 0), max(writes, 0))
     host.frame(columns(values), max(comparisons, 0), max(writes, 0))
     # Stalin sort leaves zeros where it removed values: only what is left has to be in order.
     kept = [v for v in values if v] if self.algorithm == "stalin" else values

@@ -203,6 +203,7 @@ export const MODES: readonly { id: Mode; label: string; note: string }[] = [
   { id: 'race', label: 'Race', note: 'Both are timed at full speed, then played back side by side.' },
   { id: 'measure', label: 'Measure', note: 'No animation: repeats for half a second and averages.' },
   { id: 'step', label: 'Step', note: 'Same number of steps per second on both sides.' },
+  { id: 'labs', label: 'Labs', note: 'Python sorts 1, 10 or 100 times, Rust as often as it can in that time.' },
 ]
 
 const LENGTHS = [
@@ -222,8 +223,14 @@ export function supports(algorithm: Algorithm, mode: Mode): boolean {
   return mode !== 'step' || algorithm !== 'builtin'
 }
 
+/** A hundred sorts in Python have to stay bearable on a phone. */
+function labsLimit(algorithm: Algorithm): number {
+  return info(algorithm).maxLength <= QUADRATIC ? TRACE_LIMIT : 10_000
+}
+
 export function lengthsFor(algorithm: Algorithm, mode: Mode): number[] {
-  const limit = Math.min(info(algorithm).maxLength, mode === 'step' ? TRACE_LIMIT : ANY)
+  const wanted = mode === 'step' ? TRACE_LIMIT : mode === 'labs' ? labsLimit(algorithm) : ANY
+  const limit = Math.min(info(algorithm).maxLength, wanted)
   return LENGTHS.filter((length) => length <= limit && (algorithm === 'bogo' || length >= 16))
 }
 

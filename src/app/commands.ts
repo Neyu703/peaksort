@@ -24,5 +24,6 @@ export const commands = {
   step: () => command((c) => c.step(), true),
   restart: () => command((c) => c.restart()),
   tick: (milliseconds: number) => command((c) => c.tick(milliseconds)),
+  resume: () => command((c) => c.resume()),
   unlock: () => command(() => undefined, true),
 }

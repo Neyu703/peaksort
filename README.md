@@ -10,6 +10,8 @@ Rust on top, Python below, each on its own copy.
 - **Race**: both are timed at full speed, then played back side by side on one time scale, in
   slow motion where the real run is over in a blink. The faster side shows for about four seconds
   (or eight, or its real time), after that the slower one fast-forwards.
+- **Labs**: Python sorts 1, 10 or 100 times back to back, Rust as often as it can in the same
+  sorting time. Every sort is a real one, played back as a field of cells.
 - **Measure**: no animation. Each side repeats the sort for half a second and shows the average.
 - **Play all**: every algorithm, one after the other, with its name and operation count.
 - **Step**: up to 1,024 values, the same number of steps per second on both sides. The time is measured beside it,

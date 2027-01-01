@@ -1,7 +1,7 @@
 export type Side = 'rust' | 'python'
 export const SIDES: readonly Side[] = ['rust', 'python']
 
-export type Mode = 'race' | 'measure' | 'step'
+export type Mode = 'race' | 'measure' | 'step' | 'labs'
 
 export type Algorithm =
   | 'bubble'

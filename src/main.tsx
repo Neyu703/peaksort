@@ -41,6 +41,7 @@ services.controller = createController(
   () =>
     // A page under the service worker gets every file from its cache.
     'serviceWorker' in navigator && navigator.serviceWorker.controller !== null,
+  () => document.hidden,
 )
 services.controller.open()
 

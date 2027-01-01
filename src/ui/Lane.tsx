@@ -4,6 +4,7 @@ import { useAppDispatch, useAppSelector } from '../app/store'
 import { formatCount, formatTime } from '../core/format'
 import type { Side } from '../core/types'
 import { CodeView } from './CodeView'
+import { LabStage } from './LabStage'
 import { Stage } from './Stage'
 import { Structure } from './Structure'
 
@@ -75,7 +76,11 @@ export function Lane({ side }: { side: Side }) {
 
       <div className="lane__body">
         <div className="lane__stage">
-          <Stage side={side} label={`${name} array. ${status}.`} finished={status === 'Sorted'} />
+          {mode === 'labs' ? (
+            <LabStage side={side} />
+          ) : (
+            <Stage side={side} label={`${name} array. ${status}.`} finished={status === 'Sorted'} />
+          )}
           {busy && (
             <div className="lane__overlay">
               <p>

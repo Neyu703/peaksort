@@ -2,7 +2,7 @@ import { useAppSelector } from '../app/store'
 import type { Lane } from '../app/race'
 import { info, MODES, TOUR } from '../core/catalogue'
 import { describeScale } from '../app/schedule'
-import { factor, formatFactor, formatTime } from '../core/format'
+import { factor, formatCount, formatFactor, formatTime } from '../core/format'
 import type { Algorithm, Mode } from '../core/types'
 
 interface Words {
@@ -37,6 +37,18 @@ function compare(rust: Lane, python: Lane, algorithm: Algorithm, mode: Mode): Wo
   }
 }
 
+/** How often each side sorted in the same time. */
+function tally(rust: Lane, python: Lane): Words {
+  const time = python.elapsed! * python.runs
+  const headline = `Rust ${formatCount(rust.runs)} sorts, Python ${formatCount(python.runs)}`
+  const times = factor({ elapsed: rust.elapsed!, runs: rust.runs }, { elapsed: python.elapsed!, runs: python.runs })
+  const detail =
+    times === null
+      ? 'Too quick to compare: use more values or more sorts.'
+      : `${formatFactor(rust.runs / python.runs)} as often in the same ${formatTime(time)} of sorting.`
+  return { headline, detail }
+}
+
 /** The result line between the lanes and the controls, also read out by screen readers. */
 export function Verdict() {
   const { rust, python } = useAppSelector((state) => state.race.lanes)
@@ -61,7 +73,7 @@ export function Verdict() {
       words = compare(rust, python, algorithm, mode) ?? { headline: 'Both sorted', detail: 'Measuring the time…' }
     }
   } else if (rust.status === 'done' && python.status === 'done') {
-    words = compare(rust, python, algorithm, mode)
+    words = mode === 'labs' ? tally(rust, python) : compare(rust, python, algorithm, mode)
   }
 
   return (

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { commands } from '../app/commands'
 import { totalSteps } from '../app/race'
+import { ROUNDS, type Rounds } from '../app/labs'
 import type { Pace } from '../app/schedule'
 import { MAX_SEED, settingsSlice, SPEEDS } from '../app/settings'
 import { useAppDispatch, useAppSelector } from '../app/store'
@@ -66,6 +67,7 @@ export function Transport() {
   const total = useAppSelector((state) => totalSteps(state.race))
   const { rust, python } = useAppSelector((state) => state.race.lanes)
   const pace = useAppSelector((state) => state.settings.pace)
+  const rounds = useAppSelector((state) => state.settings.rounds)
   const show = useAppSelector((state) => state.race.show)
   const watchable = useAppSelector((state) => state.race.watchable)
   const tour = useAppSelector((state) => state.race.tour)
@@ -141,12 +143,12 @@ export function Transport() {
           disabled={!startable}
           onClick={() => dispatch(commands.start())}
         >
-          {ran ? 'Run again' : mode === 'race' ? 'Start race' : 'Start measuring'}
+          {ran ? 'Run again' : mode === 'race' ? 'Start race' : mode === 'labs' ? 'Start' : 'Start measuring'}
         </button>
       )}
       {watchable && !active && (
         <button type="button" className="button" onClick={() => dispatch(commands.watch())}>
-          {mode === 'race' ? 'Watch again' : 'Watch replay'}
+          {mode === 'measure' ? 'Watch replay' : 'Watch again'}
         </button>
       )}
       {!active && (
@@ -154,14 +156,31 @@ export function Transport() {
           Play all
         </button>
       )}
-      <label className="transport__speed">
-        <span>Replay speed</span>
-        <select value={pace} onChange={(event) => dispatch(actions.paceChosen(event.target.value as Pace))}>
-          <option value="slow">Slow</option>
-          <option value="normal">Normal</option>
-          <option value="real">Real</option>
-        </select>
-      </label>
+      {mode === 'labs' ? (
+        <label className="transport__speed">
+          <span>Python sorts</span>
+          <select
+            value={rounds}
+            disabled={active}
+            onChange={(event) => dispatch(actions.roundsChosen(Number(event.target.value) as Rounds))}
+          >
+            {ROUNDS.map((value) => (
+              <option key={value} value={value}>
+                {value === 1 ? 'once' : `${value} times`}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <label className="transport__speed">
+          <span>Replay speed</span>
+          <select value={pace} onChange={(event) => dispatch(actions.paceChosen(event.target.value as Pace))}>
+            <option value="slow">Slow</option>
+            <option value="normal">Normal</option>
+            <option value="real">Real</option>
+          </select>
+        </label>
+      )}
     </div>
   )
 }
@@ -258,29 +277,33 @@ export function Controls() {
             <option value="down">Descending</option>
           </select>
         </div>
-        <div className="field">
-          <label htmlFor="colouring">Colours</label>
-          <select
-            id="colouring"
-            value={colouring}
-            onChange={(event) => dispatch(actions.colouringChosen(event.target.value as Colouring))}
-          >
-            <option value="rainbow">Rainbow</option>
-            <option value="calm">One per side</option>
-          </select>
-        </div>
-        <div className="field field--wide">
-          <label htmlFor="volume">Volume</label>
-          <input
-            id="volume"
-            type="range"
-            min={0}
-            max={1}
-            step={0.05}
-            value={volume}
-            onChange={(event) => dispatch(actions.volumeChosen(Number(event.target.value)))}
-          />
-        </div>
+        {mode !== 'labs' && (
+          <>
+            <div className="field">
+              <label htmlFor="colouring">Colours</label>
+              <select
+                id="colouring"
+                value={colouring}
+                onChange={(event) => dispatch(actions.colouringChosen(event.target.value as Colouring))}
+              >
+                <option value="rainbow">Rainbow</option>
+                <option value="calm">One per side</option>
+              </select>
+            </div>
+            <div className="field field--wide">
+              <label htmlFor="volume">Volume</label>
+              <input
+                id="volume"
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={volume}
+                onChange={(event) => dispatch(actions.volumeChosen(Number(event.target.value)))}
+              />
+            </div>
+          </>
+        )}
       </div>
 
       <p id="algorithm-note" className="controls__note">

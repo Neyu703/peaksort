@@ -96,3 +96,12 @@ def test_the_builtin_sort_bypasses_the_tracker() -> None:
   tracker = Tracker([2, 1])
   sort("builtin", tracker, 1)
   assert tracker.values == [2, 1]
+
+
+def test_rounds_sort_back_to_back_and_report_between_them() -> None:
+  host = Recorder(wanted=True)
+  comparisons, _, _, runs, ok = prepare("quick", 64, "random", 1).run(host, 0, 2**30, 3)
+  assert (runs, ok) == (3, 1)
+  # Once after each sort, the last one with the final picture.
+  assert len(host.frames) == 3
+  assert host.frames[-1][1] == comparisons

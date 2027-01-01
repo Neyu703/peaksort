@@ -1,5 +1,6 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
 import { fitLength, supports } from '../core/catalogue'
+import type { Rounds } from './labs'
 import type { Pace } from './schedule'
 import type { Algorithm, Colouring, Config, Distribution, Mode, Side, View } from '../core/types'
 
@@ -10,6 +11,8 @@ export interface Settings extends Config {
   view: View
   /** How fast a race is played back. */
   pace: Pace
+  /** How often Python sorts in Labs. */
+  rounds: Rounds
   colouring: Colouring
   sound: boolean
   /** Whether the source code runs along, which needs step mode. */
@@ -39,6 +42,7 @@ export const defaultSettings: Settings = {
   speed: 0,
   view: 'dots',
   pace: 'normal',
+  rounds: 10,
   colouring: 'rainbow',
   sound: true,
   code: false,
@@ -84,6 +88,9 @@ export const settingsSlice = createSlice({
     },
     paceChosen(state, { payload }: PayloadAction<Pace>) {
       state.pace = payload
+    },
+    roundsChosen(state, { payload }: PayloadAction<Rounds>) {
+      state.rounds = payload
     },
     viewChosen(state, { payload }: PayloadAction<View>) {
       if (payload === 'picture' && state.distribution === 'few') return

@@ -129,6 +129,13 @@ try {
     times.every((time) => time !== '–'),
     'step mode: no time',
   )
+  // Labs: Python sorts ten times for real, Rust as often as it can in that time.
+  await page.getByRole('radio', { name: 'Labs' }).check()
+  await page.getByRole('button', { name: /^(Start|Run again)$/ }).click()
+  await page.getByText('as often in the same').waitFor({ timeout: 120_000 })
+  const tally = await page.locator('.verdict__headline').innerText()
+  console.log(`labs: ${tally}`)
+  check(/^Rust [\d,]+ sorts, Python 10$/.test(tally), `labs: "${tally}"`)
   await context.close()
 } finally {
   await browser.close()

@@ -27,7 +27,13 @@ export function setUp(settings: Partial<Settings> = {}, offline = false) {
     workers[side].push(worker)
     return { send: (message) => worker.sent.push(message), close: () => void (worker.closed = true) }
   }
-  const controller = createController(store, connect, 'base/', () => offline)
+  const controller = createController(
+    store,
+    connect,
+    'base/',
+    () => offline,
+    () => false,
+  )
   services.controller = controller
 
   const worker = (side: Side): FakeWorker => workers[side].at(-1)!

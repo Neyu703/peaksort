@@ -51,17 +51,32 @@ function usePlayback(): void {
   }, [dispatch, playing])
 }
 
+function useVisibility(): void {
+  const dispatch = useAppDispatch()
+
+  useEffect(() => {
+    function changed(): void {
+      if (!document.hidden) dispatch(commands.resume())
+    }
+    document.addEventListener('visibilitychange', changed)
+    return () => document.removeEventListener('visibilitychange', changed)
+  }, [dispatch])
+}
+
 export function App() {
   useShortcuts()
+  useVisibility()
   usePlayback()
   const code = useAppSelector((state) => state.settings.code)
+  // Labs has no arrays to look at or listen to: what concerns them is put away.
+  const labs = useAppSelector((state) => state.settings.mode === 'labs')
   return (
     <main className={code ? 'app app--code' : 'app'}>
       <header className="app__head">
         <h1>Peaksort</h1>
         <p>The same data, the same algorithm, two languages.</p>
       </header>
-      <Toolbar />
+      {!labs && <Toolbar />}
       <div className="app__lanes">
         <Lane side="rust" />
         <Lane side="python" />
@@ -70,7 +85,7 @@ export function App() {
         <Work />
         <Verdict />
         <Transport />
-        <Legend />
+        {!labs && <Legend />}
         <Controls />
       </div>
     </main>

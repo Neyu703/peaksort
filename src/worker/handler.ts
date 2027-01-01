@@ -7,7 +7,7 @@ export interface Job {
   values: () => Uint32Array
   columns: () => Uint32Array
   /** `[comparisons, writes, elapsed, runs, sorted]` */
-  run: (host: Host, budget: number, tick: number) => ArrayLike<number>
+  run: (host: Host, budget: number, tick: number, rounds: number) => ArrayLike<number>
   trace: () => Int32Array
   free: () => void
 }
@@ -49,7 +49,7 @@ export function createHandler(
     const host = createHost(message.tick > 0, now, (progress) => {
       post({ type: 'frame', id: message.id, ...progress }, [progress.columns.buffer])
     })
-    const result = job.job.run(host, message.budget, message.tick)
+    const result = job.job.run(host, message.budget, message.tick, message.rounds ?? 0)
     const [comparisons, writes, elapsed, runs, sorted] = [result[0]!, result[1]!, result[2]!, result[3]!, result[4]!]
     post({
       type: 'done',
