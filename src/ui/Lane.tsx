@@ -42,7 +42,6 @@ export function Lane({ side }: { side: Side }) {
     status = position >= lane.steps ? 'Sorted' : playing ? 'Playing' : 'Paused'
   }
   const busy = lane.status === 'loading' || lane.status === 'preparing'
-  const unmeasured = stepping || lane.elapsed === null
 
   return (
     <section
@@ -52,29 +51,23 @@ export function Lane({ side }: { side: Side }) {
     >
       <header className="lane__head">
         <div className="lane__title">
-          <h2 id={`lane-${side}`}>{name}</h2>
+          <div className="lane__name">
+            <h2 id={`lane-${side}`}>{name}</h2>
+            <p className={`lane__status lane__status--${status === 'Sorted' ? 'done' : lane.status}`}>{status}</p>
+          </div>
           <p className="lane__runtime">
             {lane.runtime || (side === 'python' ? 'CPython in WebAssembly' : 'WebAssembly')}
           </p>
         </div>
         <p className="lane__time">
-          {stepping ? (
-            <>
-              <span className="lane__value">{formatCount(Math.min(position, lane.steps))}</span>
-              <span className="lane__unit">of {formatCount(lane.steps)} steps</span>
-            </>
-          ) : (
-            <>
-              <span className="lane__value">{unmeasured ? '–' : formatTime(lane.elapsed)}</span>
-              <span className="lane__unit">
-                {show?.hurried[side]
-                  ? 'fast-forwarding'
-                  : lane.runs > 1
-                    ? `average of ${formatCount(lane.runs)} runs`
-                    : 'sorting time'}
-              </span>
-            </>
-          )}
+          <span className="lane__value">{formatTime(lane.elapsed)}</span>
+          <span className="lane__unit">
+            {show?.hurried[side]
+              ? 'fast-forwarding'
+              : lane.runs > 1
+                ? `average of ${formatCount(lane.runs)} runs`
+                : 'sorting time'}
+          </span>
         </p>
       </header>
 
@@ -112,21 +105,6 @@ export function Lane({ side }: { side: Side }) {
           </>
         )}
       </div>
-
-      <dl className="lane__stats">
-        <div>
-          <dt>Comparisons</dt>
-          <dd>{formatCount(lane.comparisons)}</dd>
-        </div>
-        <div>
-          <dt>Writes</dt>
-          <dd>{formatCount(lane.writes)}</dd>
-        </div>
-        <div className={`lane__status lane__status--${status === 'Sorted' ? 'done' : lane.status}`}>
-          <dt>Status</dt>
-          <dd>{status}</dd>
-        </div>
-      </dl>
     </section>
   )
 }

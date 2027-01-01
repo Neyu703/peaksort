@@ -32,7 +32,7 @@ async function ready(page: Page): Promise<void> {
   await page.waitForSelector('button.button--primary:enabled', { timeout: 60_000 })
   await page.waitForFunction(
     () =>
-      [...document.querySelectorAll('.lane__status dd')].every(
+      [...document.querySelectorAll('.lane__status')].every(
         (node) => node.textContent === 'Ready' || node.textContent === 'Sorted',
       ),
     null,
@@ -43,7 +43,7 @@ async function ready(page: Page): Promise<void> {
 async function race(page: Page, button: string): Promise<string> {
   await page.getByRole('button', { name: button }).click()
   await page.waitForFunction(
-    () => [...document.querySelectorAll('.lane__status dd')].every((node) => node.textContent === 'Sorted'),
+    () => [...document.querySelectorAll('.lane__status')].every((node) => node.textContent === 'Sorted'),
     null,
     { timeout: 180_000 },
   )
@@ -112,9 +112,16 @@ try {
   await page.waitForTimeout(1500)
   await page.getByRole('button', { name: 'Pause' }).click()
   await page.screenshot({ path: `${shots}/iphone14plus-step.png` })
-  const steps = await page.locator('.lane__value').allInnerTexts()
-  console.log('step positions:', steps.join(' / '))
-  check(steps.length === 2 && steps[0] === steps[1] && steps[0] !== '0', 'step mode: sides differ or did not move')
+  const steps = await page.locator('.work dd').allInnerTexts()
+  console.log('steps, comparisons, writes:', steps.join(' / '))
+  check(steps.length === 3 && !steps[0]!.startsWith('0 '), 'step mode: did not move')
+  check(!steps.join().includes('Rust'), 'step mode: the sides count differently')
+  const times = await page.locator('.lane__value').allInnerTexts()
+  console.log('step times:', times.join(' / '))
+  check(
+    times.every((time) => time !== '–'),
+    'step mode: no time',
+  )
   await context.close()
 } finally {
   await browser.close()

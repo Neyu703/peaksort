@@ -3,7 +3,7 @@ import { SIDES, type Config, type Side } from '../core/types'
 import type { Done, FromWorker, Progress, ToWorker, Trace } from '../worker/protocol'
 import { asColumns, clearFrame, showFrame } from './frames'
 import { createReplay, type Replay } from './replay'
-import { raceSlice, totalSteps } from './race'
+import { raceSlice, totalSteps, UNSORTED } from './race'
 import { keep, snapshotRecording, traceRecording, type Recording } from './recording'
 import { createSchedule, type Schedule } from './schedule'
 import { settingsSlice, type Settings } from './settings'
@@ -11,6 +11,8 @@ import type { AppStore } from './store'
 
 /** Measure mode repeats a run until this much sorting time has passed. */
 export const MEASURE_MS = 500
+/** Step mode shows the time as well, measured while the steps are being looked at. */
+export const TIMING_MS = 200
 export const SHOW_SECONDS = 8
 /** The pause between two algorithms of the show. */
 export const TOUR_HOLD_MS = 1200
@@ -39,6 +41,8 @@ interface Channel {
   replay: Replay | null
   /** It is sorting right now and cannot hear anything. */
   sorting: boolean
+  /** It is measuring for step mode, which nobody has to wait for. */
+  timing: boolean
   /** The prepared data, its trace if it is small enough, and what a run of it gave. */
   columns: Uint32Array
   trace: Trace | null
@@ -96,6 +100,7 @@ export function createController(store: AppStore, connect: Connect, base: string
       busy: false,
       replay: null,
       sorting: false,
+      timing: false,
       columns: new Uint32Array(),
       trace: null,
       snapshots: [],
@@ -119,7 +124,15 @@ export function createController(store: AppStore, connect: Connect, base: string
   }
 
   function forget(channel: Channel): void {
-    Object.assign(channel, { replay: null, trace: null, snapshots: [], result: null, recording: null, again: false })
+    Object.assign(channel, {
+      replay: null,
+      trace: null,
+      snapshots: [],
+      result: null,
+      recording: null,
+      again: false,
+      timing: false,
+    })
   }
 
   function prepare(side: Side, channel: Channel): void {
@@ -287,7 +300,11 @@ export function createController(store: AppStore, connect: Connect, base: string
       showFrame(side, columns, settings.length)
     }
     store.dispatch(actions.prepared({ side, steps: channel.replay?.steps ?? 0 }))
-    if (channel.replay) move(store.getState().race.position)
+    if (channel.replay) {
+      move(store.getState().race.position)
+      channel.busy = channel.timing = true
+      channel.link.send({ type: 'go', id: wanted, tick: 0, budget: TIMING_MS })
+    }
     release()
     roll()
   }
@@ -319,6 +336,12 @@ export function createController(store: AppStore, connect: Connect, base: string
     if (message.type === 'prepared') {
       channel.has = message.id
       prepared(side, channel, message.columns, message.trace)
+    } else if (channel.timing) {
+      if (message.type === 'frame') return
+      channel.timing = false
+      const { elapsed, runs, sorted } = message
+      if (sorted) store.dispatch(actions.timed({ side, elapsed, runs }))
+      else store.dispatch(actions.failed({ side, message: UNSORTED }))
     } else if (message.type === 'frame') {
       const { columns, comparisons, writes, elapsed } = message
       if (settings.mode === 'measure' && !channel.again) {

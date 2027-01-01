@@ -6,6 +6,7 @@ import { Lane } from './Lane'
 import { Legend } from './Legend'
 import { Toolbar } from './Toolbar'
 import { Verdict } from './Verdict'
+import { Work } from './Work'
 
 /** Elements that use Space, Enter or letters themselves. */
 const OWN_KEYS = 'input, select, textarea, button, a'
@@ -66,6 +67,7 @@ export function App() {
         <Lane side="python" />
       </div>
       <div className="app__panel">
+        <Work />
         <Verdict />
         <Transport />
         <Legend />

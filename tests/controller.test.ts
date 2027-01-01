@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { asColumns, readFrame, watchFrame } from '../src/app/frames'
 import { connectWith, type WorkerLike } from '../src/app/connect'
 import { registerWorker } from '../src/app/offline'
-import { MEASURE_MS, SHOW_SECONDS, snapshotTick, TOUR_HOLD_MS } from '../src/app/controller'
+import { MEASURE_MS, SHOW_SECONDS, snapshotTick, TIMING_MS, TOUR_HOLD_MS } from '../src/app/controller'
 import { TOUR } from '../src/core/catalogue'
 import { createReplay } from '../src/app/replay'
 import { commands } from '../src/app/commands'
@@ -175,13 +175,13 @@ describe('changing the data', () => {
 describe('stepping', () => {
   function stepping() {
     const app = loaded({ mode: 'step', speed: 2 })
+    expect(app.last('rust')).toMatchObject({ type: 'prepare', trace: true })
     app.prepared('rust', 1, true)
     return app
   }
 
   it('replays both traces in step', () => {
-    const { controller, store, lanes, prepared, last } = stepping()
-    expect(last('rust')).toMatchObject({ trace: true })
+    const { controller, store, lanes, prepared } = stepping()
     controller.step()
     expect(lanes().rust).toMatchObject({ comparisons: 1, writes: 0, steps: 4 })
     controller.step()
@@ -204,6 +204,40 @@ describe('stepping', () => {
     controller.step()
     controller.restart()
     expect(lanes().rust).toMatchObject({ comparisons: 0, writes: 0 })
+  })
+})
+
+describe('the time in step mode', () => {
+  const timing = () => {
+    const app = loaded({ mode: 'step' })
+    app.prepared('rust', 1, true)
+    return app
+  }
+
+  it('is measured beside the steps, whose picture and counts stay as they are', () => {
+    const { last, worker, done, lanes } = timing()
+    expect(last('rust')).toEqual({ type: 'go', id: 1, tick: 0, budget: TIMING_MS })
+    const shown = readFrame('rust')
+    const columns = new Uint32Array([9, 9, 9])
+    worker('rust').reply({ type: 'frame', id: 1, columns, comparisons: 9, writes: 9, elapsed: 9 })
+    done('rust', 3)
+    expect(readFrame('rust')).toBe(shown)
+    expect(lanes().rust).toMatchObject({ elapsed: 3, comparisons: 0, status: 'ready' })
+  })
+
+  it('does not cost a worker when other data is wanted meanwhile', () => {
+    const { store, workers, done, last, lanes } = timing()
+    store.dispatch(actions.seedChosen(3))
+    done('rust', 3, 1)
+    expect(workers.rust).toHaveLength(1)
+    expect(last('rust')).toMatchObject({ type: 'prepare', config: { seed: 3 } })
+    expect(lanes().rust.elapsed).toBeNull()
+  })
+
+  it('fails with an unsorted result', () => {
+    const { worker, lanes } = timing()
+    worker('rust').reply({ type: 'done', id: 1, comparisons: 1, writes: 1, elapsed: 1, runs: 1, sorted: false })
+    expect(lanes().rust.status).toBe('failed')
   })
 })
 
