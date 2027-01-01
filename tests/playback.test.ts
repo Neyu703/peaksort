@@ -113,6 +113,6 @@ describe('playback state', () => {
 
 describe('snapshot spacing', () => {
   it('is wider for the largest inputs', () => {
-    expect([snapshotTick(1000), snapshotTick(100_000), snapshotTick(1_000_000)]).toEqual([100, 5000, 500_000])
+    expect([snapshotTick(1000), snapshotTick(100_000), snapshotTick(1_000_000)]).toEqual([100, 5000, 125_000])
   })
 })

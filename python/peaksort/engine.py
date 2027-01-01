@@ -13,6 +13,8 @@ from peaksort.tracker import Tracker
 TRACE_LIMIT: Final = 1024
 # Width of a snapshot: more columns than a phone or a laptop lane can show are wasted.
 COLUMNS: Final = 4096
+# Values looked at per column: looking at every one of a million made each picture slow.
+SAMPLES: Final = 16
 
 
 class Host(Protocol):
@@ -32,7 +34,7 @@ class Host(Protocol):
 
 
 def columns(values: list[int]) -> "array[int]":
-  """Smallest, largest and a sample value of each of at most `COLUMNS` equal slices, flattened."""
+  """Smallest, largest (both of evenly spaced values) and a sample value of each of at most `COLUMNS` equal slices, flattened."""
   length = len(values)
   if length <= COLUMNS:
     # Every value is its own slice: no need to look for the smallest of one.
@@ -45,10 +47,11 @@ def columns(values: list[int]) -> "array[int]":
   count = COLUMNS
   result = array("I")
   for column in range(count):
-    part = values[column * length // count : (column + 1) * length // count]
+    start, end = column * length // count, (column + 1) * length // count
+    part = values[start : end : max(1, (end - start) // SAMPLES)]
     result.append(min(part))
     result.append(max(part))
-    result.append(part[len(part) // 2])
+    result.append(values[start + (end - start) // 2])
   return result
 
 

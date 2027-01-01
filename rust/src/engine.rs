@@ -8,6 +8,8 @@ pub const TRACE_LIMIT: usize = 1024;
 
 /// Width of a snapshot: more columns than a phone or a laptop lane can show are wasted.
 pub const COLUMNS: usize = 4096;
+/// Values looked at per column: looking at every one of a million made each picture slow.
+const SAMPLES: usize = 16;
 
 /// The browser's side of a run: it owns the clock and shows the snapshots.
 pub trait Host {
@@ -29,15 +31,19 @@ impl<H: Host> Observer for Snapshots<'_, H> {
   }
 }
 
-/// Smallest, largest and a sample value of each of at most `COLUMNS` equal slices, flattened.
+/// Smallest, largest (both of evenly spaced values) and a sample value of each of at most `COLUMNS` equal slices, flattened.
 pub fn columns(values: &[u32]) -> Vec<u32> {
   let count = values.len().min(COLUMNS);
   (0..count)
     .flat_map(|column| {
       let slice = &values[column * values.len() / count..(column + 1) * values.len() / count];
-      let (low, high) = slice.iter().fold((u32::MAX, 0), |(low, high), &value| {
-        (low.min(value), high.max(value))
-      });
+      let stride = (slice.len() / SAMPLES).max(1);
+      let (low, high) = slice
+        .iter()
+        .step_by(stride)
+        .fold((u32::MAX, 0), |(low, high), &value| {
+          (low.min(value), high.max(value))
+        });
       [low, high, slice[slice.len() / 2]]
     })
     .collect()

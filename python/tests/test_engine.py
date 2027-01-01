@@ -57,6 +57,15 @@ def test_a_job_hands_out_copies() -> None:
   assert job.input == [5, 4, 3, 2, 1]
 
 
+def test_columns_look_at_evenly_spaced_values_only() -> None:
+  values = [0] * (COLUMNS * 100)
+  # The second value of the first column is not looked at, the seventh is.
+  values[1] = 9
+  assert columns(values)[1] == 0
+  values[6] = 9
+  assert columns(values)[1] == 9
+
+
 def test_columns_summarise_large_inputs() -> None:
   result = columns(list(range(10_000)))
   assert len(result) == 3 * COLUMNS

@@ -21,7 +21,7 @@ export const TOUR_HOLD_MS = 1200
 
 /** How often a run too large to trace is interrupted for a snapshot, in operations. */
 export function snapshotTick(length: number): number {
-  return length >= 500_000 ? Math.floor(length / 2) : Math.max(100, Math.floor(length / 20))
+  return Math.max(100, Math.floor(length / (length >= 500_000 ? 8 : 20)))
 }
 
 /** Labs needs fewer pictures than a race: they are played over and over, small. */
