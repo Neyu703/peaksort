@@ -294,6 +294,19 @@ describe('labs on screen', () => {
     expect(screen.getByText(/Too quick to compare/)).toBeTruthy()
   })
 
+  it('warns that a single sort is a shaky measure', () => {
+    still = true
+    const app = show()
+    fireEvent.change(screen.getByLabelText('Python sorts'), { target: { value: '1' } })
+    act(() => {
+      for (const side of ['rust', 'python'] as const) app.load(side)
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }))
+    act(() => app.answer('python', done(20)))
+    act(() => app.answer('rust', done(1, 20)))
+    expect(screen.getByText(/One sort can be off by twice/)).toBeTruthy()
+  })
+
   it('draws nothing on a canvas without a size', () => {
     vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(0)
     context.fillRect.mockClear()

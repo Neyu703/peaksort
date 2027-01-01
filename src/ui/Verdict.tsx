@@ -42,10 +42,12 @@ function tally(rust: Lane, python: Lane): Words {
   const time = python.elapsed! * python.runs
   const headline = `Rust ${formatCount(rust.runs)} sorts, Python ${formatCount(python.runs)}`
   const times = factor({ elapsed: rust.elapsed!, runs: rust.runs }, { elapsed: python.elapsed!, runs: python.runs })
-  const detail =
-    times === null
-      ? 'Too quick to compare: use more values or more sorts.'
-      : `${formatFactor(rust.runs / python.runs)} as often in the same ${formatTime(time)} of sorting.`
+  let detail = 'Too quick to compare: use more values or more sorts.'
+  if (times !== null) {
+    detail = `${formatFactor(rust.runs / python.runs)} as often in the same ${formatTime(time)} of sorting.`
+    // One short sort is at the mercy of whatever else the device is doing.
+    if (python.runs === 1) detail += ' One sort can be off by twice: 10 or 100 are steadier.'
+  }
   return { headline, detail }
 }
 

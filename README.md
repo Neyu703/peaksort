@@ -41,6 +41,9 @@ It can be added to the home screen and works offline after the first visit.
 - The playback never changes the measured times. Inputs up to 1,024 values are replayed step by
   step and timed like a measurement; larger ones are replayed from pictures taken during the run,
   with the clock stopped for each.
+- Every time is an average over many repeats, about half a second of them. A single short sort can
+  take twice as long as the next one, depending on what the device is doing with its processor
+  cores, and no warm-up changes that. In **Labs**, trust 10 or 100 sorts more than one.
 - A first run also pays for the browser compiling the WebAssembly, so **Race** shows Rust somewhat
   slower than **Measure** does. Use Measure for numbers.
 
