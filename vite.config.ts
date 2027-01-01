@@ -46,6 +46,7 @@ function serviceWorker(): Plugin {
 export default defineConfig({
   // GitHub Pages serves the site from a subfolder.
   base: './',
+  define: { __PYTHON_CACHE__: JSON.stringify(PYTHON_CACHE) },
   plugins: [react(), serviceWorker()],
   worker: { format: 'es' },
   build: { target: 'es2023' },

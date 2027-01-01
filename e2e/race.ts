@@ -2,7 +2,7 @@
 // Run `pnpm build` first. Screenshots land in the folder given by E2E_SHOTS.
 import { spawn } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
-import { chromium, type ConsoleMessage, type Page } from 'playwright'
+import { chromium, webkit, type ConsoleMessage, type Page } from 'playwright'
 
 const shots = process.env['E2E_SHOTS'] ?? 'coverage/e2e'
 const url = process.env['E2E_URL'] ?? 'http://localhost:4173/'
@@ -38,6 +38,11 @@ async function ready(page: Page): Promise<void> {
     null,
     { timeout: 120_000 },
   )
+}
+
+/** Whether the memory image that makes the next start of Python fast has been kept. */
+function hasImage(page: Page): Promise<boolean> {
+  return page.evaluate(async () => Boolean(await caches.match(new URL('pyodide/image', document.baseURI).href)))
 }
 
 async function race(page: Page, button: string): Promise<string> {
@@ -82,6 +87,7 @@ try {
   await page.goto(url)
   await ready(page)
   await page.evaluate(() => navigator.serviceWorker.ready)
+  check(await hasImage(page), 'no memory image of Python after the first start')
   const second = await context.newPage()
   const fetched: string[] = []
   second.on('response', (response) => response.fromServiceWorker() || fetched.push(response.url()))
@@ -130,6 +136,32 @@ try {
     'step mode: no time',
   )
   await context.close()
+
+  // Safari's engine: Python has to continue from the image there as well, and still count the same.
+  const safari = await webkit.launch()
+  try {
+    const phone = await safari.newContext(sizes.iphone14plus)
+    const tab = await phone.newPage()
+    const warnings: string[] = []
+    tab.on('console', (message) => ['error', 'warning'].includes(message.type()) && warnings.push(message.text()))
+    tab.on('pageerror', (error) => warnings.push(error.message))
+    for (const visit of ['first', 'second']) {
+      const opened = Date.now()
+      await tab.goto(url)
+      await tab.waitForFunction(() => document.querySelectorAll('.lane__overlay').length === 0, null, {
+        timeout: 120_000,
+      })
+      console.log(`webkit ${visit} visit: both sides up after ${Date.now() - opened} ms`)
+      await ready(tab)
+      const verdict = await race(tab, 'Watch again')
+      check(verdict.includes('same work'), `webkit ${visit} visit: no matching work in "${verdict}"`)
+      await tab.evaluate(() => navigator.serviceWorker.ready.then(() => undefined))
+      check(await hasImage(tab), `webkit ${visit} visit: no memory image of Python`)
+    }
+    check(!warnings.length, `webkit: ${warnings.join('; ')}`)
+  } finally {
+    await safari.close()
+  }
 } finally {
   await browser.close()
   server?.kill()

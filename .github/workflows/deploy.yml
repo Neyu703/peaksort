@@ -52,7 +52,7 @@ jobs:
       - run: pnpm build
       - name: Race in a real browser, online and offline
         run: |
-          pnpm exec playwright install --with-deps chromium
+          pnpm exec playwright install --with-deps chromium webkit
           pnpm e2e
       - uses: actions/upload-pages-artifact@v5
         with:

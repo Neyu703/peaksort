@@ -2,7 +2,7 @@
 const PREFIX = 'peaksort-'
 const CACHE = PREFIX + '__BUILD__'
 const FILES = __FILES__
-// Python is most of the download and rarely changes, so it outlives a build.
+// Python is most of the download and rarely changes, so it outlives a build. The worker keeps its memory image here too.
 const PYTHON = __PYTHON__
 const PYTHON_FILES = __PYTHON_FILES__
 
