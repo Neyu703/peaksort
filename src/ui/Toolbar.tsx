@@ -63,7 +63,7 @@ export function Toolbar() {
         type="button"
         className="button toolbar__code"
         aria-pressed={code}
-        disabled={!supports(algorithm, 'step') || active}
+        disabled={!supports(algorithm, 'step') || algorithm === 'own' || active}
         onClick={() => dispatch(actions.codeToggled())}
       >
         Code

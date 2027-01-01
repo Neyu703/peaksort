@@ -184,6 +184,13 @@ export const ALGORITHMS: readonly AlgorithmInfo[] = [
     note: 'Removes whatever is out of line instead of sorting it. A joke, not a sort.',
   },
   {
+    id: 'own',
+    label: 'Your own (Python)',
+    group: 'Extra',
+    maxLength: QUADRATIC,
+    note: 'Write the Python sort yourself. Rust runs the opponent you choose on the same data.',
+  },
+  {
     id: 'builtin',
     label: 'Built-in sort',
     group: 'Extra',
@@ -242,7 +249,14 @@ export function fitLength(length: number, algorithm: Algorithm, mode: Mode): num
 }
 
 /** The algorithms of the show, in the order they are listed: the built-in sort cannot be watched. */
-export const TOUR: readonly Algorithm[] = ALGORITHMS.filter((entry) => entry.id !== 'builtin').map((entry) => entry.id)
+export const TOUR: readonly Algorithm[] = ALGORITHMS.filter(
+  (entry) => entry.id !== 'builtin' && entry.id !== 'own',
+).map((entry) => entry.id)
+
+/** What Rust can run against a sort of one's own: anything that finishes on 10,000 values. */
+export const OPPONENTS: readonly AlgorithmInfo[] = ALGORITHMS.filter(
+  (entry) => !['own', 'builtin', 'bogo', 'stooge', 'stalin'].includes(entry.id),
+)
 
 /** Quadratic algorithms show half as many values, or their recording alone would take seconds. */
 export function tourLength(algorithm: Algorithm): number {

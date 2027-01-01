@@ -11,7 +11,7 @@ interface Words {
 }
 
 /** Who was faster, once both times are known. */
-function compare(rust: Lane, python: Lane, algorithm: Algorithm, mode: Mode): Words | null {
+function compare(rust: Lane, python: Lane, algorithm: Algorithm, mode: Mode, opponent: Algorithm): Words | null {
   if (rust.elapsed === null || python.elapsed === null) return null
   if (algorithm === 'stalin') {
     return {
@@ -22,11 +22,13 @@ function compare(rust: Lane, python: Lane, algorithm: Algorithm, mode: Mode): Wo
   const times = factor({ elapsed: rust.elapsed, runs: rust.runs }, { elapsed: python.elapsed, runs: python.runs })
   const same = rust.comparisons === python.comparisons && rust.writes === python.writes
   const work =
-    rust.comparisons === null
-      ? 'The built-in sorts cannot be counted.'
-      : same
-        ? 'Both did exactly the same work.'
-        : 'Warning: the work differs.'
+    algorithm === 'own'
+      ? `Your Python sort against Rust’s ${info(opponent).label}: not the same work.`
+      : rust.comparisons === null
+        ? 'The built-in sorts cannot be counted.'
+        : same
+          ? 'Both did exactly the same work.'
+          : 'Warning: the work differs.'
   if (times === null) {
     const advice = mode === 'race' && rust.runs === 1 ? 'Use Measure or more values.' : work
     return { headline: 'Rust was too quick to time', detail: `Python took ${formatTime(python.elapsed)}. ${advice}` }
@@ -59,6 +61,7 @@ export function Verdict() {
   const show = useAppSelector((state) => state.race.show)
   const tour = useAppSelector((state) => state.race.tour)
   const algorithm = useAppSelector((state) => state.settings.algorithm)
+  const opponent = useAppSelector((state) => state.settings.opponent)
 
   const steps = Math.max(rust.steps, python.steps)
   let words: Words | null = null
@@ -66,16 +69,19 @@ export function Verdict() {
   if (tour !== null) {
     words = {
       headline: `${tour + 1} of ${TOUR.length} · ${info(algorithm).label}`,
-      detail: steps ? (compare(rust, python, algorithm, mode)?.headline ?? 'Measuring…') : 'Recording…',
+      detail: steps ? (compare(rust, python, algorithm, mode, opponent)?.headline ?? 'Measuring…') : 'Recording…',
     }
   } else if (show) {
     words = { headline: describeScale(show.scale), detail: 'Both were measured first; this is the playback.' }
   } else if (mode === 'step') {
     if (steps > 0 && position >= steps) {
-      words = compare(rust, python, algorithm, mode) ?? { headline: 'Both sorted', detail: 'Measuring the time…' }
+      words = compare(rust, python, algorithm, mode, opponent) ?? {
+        headline: 'Both sorted',
+        detail: 'Measuring the time…',
+      }
     }
   } else if (rust.status === 'done' && python.status === 'done') {
-    words = mode === 'labs' ? tally(rust, python) : compare(rust, python, algorithm, mode)
+    words = mode === 'labs' ? tally(rust, python) : compare(rust, python, algorithm, mode, opponent)
   }
 
   return (

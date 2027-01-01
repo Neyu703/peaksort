@@ -8,6 +8,7 @@ import { useAppDispatch, useAppSelector } from '../app/store'
 import { ALGORITHMS, DISTRIBUTIONS, info, lengthsFor, MODES, supports } from '../core/catalogue'
 import { formatCount, formatLength } from '../core/format'
 import type { Algorithm, Colouring, Distribution } from '../core/types'
+import { Editor } from './Editor'
 
 const GROUPS = ['Fast', 'Simple', 'No comparisons', 'Extra'] as const
 const { actions } = settingsSlice
@@ -325,6 +326,8 @@ export function Controls() {
         {info(algorithm).note}
         {active && ' Stop the run to change the settings.'}
       </p>
+
+      {algorithm === 'own' && <Editor />}
     </div>
   )
 }

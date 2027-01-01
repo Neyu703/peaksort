@@ -31,6 +31,7 @@ export type Algorithm =
   | 'stooge'
   | 'stalin'
   | 'builtin'
+  | 'own'
 
 export type Distribution = 'random' | 'nearly' | 'reversed' | 'few'
 
@@ -40,6 +41,8 @@ export interface Config {
   distribution: Distribution
   seed: number
   descending: boolean
+  /** The visitor's Python code, for `own`. */
+  source?: string
 }
 
 export type View = 'dots' | 'bars' | 'wheel' | 'picture'

@@ -2,9 +2,10 @@
 
 from array import array
 from dataclasses import dataclass
-from typing import Final, Protocol
+from typing import Final, Literal, Protocol
 
 from peaksort.data import Distribution, generate, is_distribution
+from peaksort.own import UserSort, compile_sort
 from peaksort.sorts import Algorithm, is_algorithm, sort
 from peaksort.tracker import Tracker
 
@@ -55,10 +56,20 @@ def columns(values: list[int]) -> "array[int]":
 class Job:
   """One prepared input, so that the data exists before either side starts its clock."""
 
-  algorithm: Algorithm
+  algorithm: Algorithm | Literal["own"]
   seed: int
   descending: bool
   input: list[int]
+  # The visitor's sort, compiled, when the algorithm is their own.
+  own: UserSort | None = None
+
+  def _sort(self, tracker: Tracker) -> None:
+    tracker.descending = self.descending
+    if self.algorithm == "own":
+      assert self.own is not None
+      self.own(tracker)
+    else:
+      sort(self.algorithm, tracker, self.seed)
 
   def values(self) -> "array[int]":
     return array("I", self.input)
@@ -87,8 +98,7 @@ class Job:
         values.sort(reverse=self.descending)
       else:
         tracker = Tracker(values, observe, tick)
-        tracker.descending = self.descending
-        sort(self.algorithm, tracker, self.seed)
+        self._sort(tracker)
         comparisons, writes = tracker.comparisons, tracker.writes
       runs += 1
       elapsed = host.elapsed()
@@ -100,6 +110,9 @@ class Job:
     # Stalin sort leaves zeros where it removed values: only what is left has to be in order.
     kept = [v for v in values if v] if self.algorithm == "stalin" else values
     ordered = kept == sorted(kept, reverse=self.descending)
+    # A visitor's sort could also make values up: the same ones have to come out.
+    if self.algorithm == "own":
+      ordered = values == sorted(self.input, reverse=self.descending)
     return [comparisons, writes, elapsed / runs, runs, int(ordered)]
 
   def trace(self) -> "array[int]":
@@ -107,18 +120,28 @@ class Job:
     if len(self.input) > TRACE_LIMIT or self.algorithm == "builtin":
       raise ValueError("this input cannot be traced")
     tracker = Tracker(self.input.copy())
-    tracker.descending = self.descending
     tracker.trace = []
-    sort(self.algorithm, tracker, self.seed)
+    self._sort(tracker)
     return array("i", tracker.trace)
 
 
 def prepare(
-  algorithm: str, length: int, distribution: str, seed: int, descending: bool = False
+  algorithm: str,
+  length: int,
+  distribution: str,
+  seed: int,
+  descending: bool = False,
+  source: str = "",
 ) -> Job:
-  if not is_algorithm(algorithm):
+  name: Algorithm | Literal["own"]
+  if algorithm == "own":
+    name = "own"
+  elif is_algorithm(algorithm):
+    name = algorithm
+  else:
     raise ValueError("unknown algorithm")
   if not is_distribution(distribution):
     raise ValueError("unknown distribution")
   checked: Distribution = distribution
-  return Job(algorithm, seed, descending, generate(length, checked, seed))
+  own = compile_sort(source) if name == "own" else None
+  return Job(name, seed, descending, generate(length, checked, seed), own)

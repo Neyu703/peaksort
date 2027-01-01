@@ -20,7 +20,15 @@ export interface Engine {
 export type Post = (message: FromWorker, transfer?: ArrayBufferLike[]) => void
 
 function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  const text = error instanceof Error ? error.message : String(error)
+  // Python hands over its whole traceback: the last line says what went wrong.
+  return text.startsWith('Traceback')
+    ? text
+        .trim()
+        .split('\n')
+        .at(-1)!
+        .replace(/^ValueError: /, '')
+    : text
 }
 
 /** Loads an engine on `init` and then serves it. Messages are handled strictly in order. */

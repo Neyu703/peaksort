@@ -411,3 +411,44 @@ input[type='text'] {
     }
   }
 }
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  textarea {
+    width: 100%;
+    min-height: 12rem;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--label);
+    // At least 16px, or iOS zooms in on focus.
+    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    font-size: 1rem;
+    line-height: 1.5;
+    tab-size: 4;
+    resize: vertical;
+    // Python cares about its lines: scroll them rather than wrap them.
+    white-space: pre;
+
+    &[aria-invalid='true'] {
+      border-color: var(--rust);
+    }
+  }
+
+  &__row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  &__error {
+    color: var(--label);
+    font-size: 0.875rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+}

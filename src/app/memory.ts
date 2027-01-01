@@ -1,3 +1,4 @@
+import { SOURCE_LIMIT } from '../core/own'
 import { defaultSettings, REMEMBERED, type Settings } from './settings'
 import type { AppStore } from './store'
 
@@ -15,6 +16,7 @@ export function recall(storage: Storage | undefined): Settings {
     if (kept.pace === 'slow' || kept.pace === 'normal' || kept.pace === 'real') settings.pace = kept.pace
     if (kept.colouring === 'calm' || kept.colouring === 'rainbow') settings.colouring = kept.colouring
     if (typeof kept.sound === 'boolean') settings.sound = kept.sound
+    if (typeof kept.source === 'string' && kept.source.length <= SOURCE_LIMIT) settings.source = kept.source
     if (typeof kept.volume === 'number' && kept.volume >= 0 && kept.volume <= 1) settings.volume = kept.volume
   } catch {
     // Storage is blocked or holds nonsense: the defaults do.

@@ -1,4 +1,5 @@
 import { TOUR, TRACE_LIMIT, tourLength } from '../core/catalogue'
+import { OWN_TIMEOUT_MS } from '../core/own'
 import { SIDES, type Config, type Side } from '../core/types'
 import type { Done, FromWorker, Progress, ToWorker, Trace } from '../worker/protocol'
 import { asColumns, clearFrame, showFrame } from './frames'
@@ -52,10 +53,15 @@ interface Channel {
   recording: Recording | null
   /** The run under way only records: its times do not replace the measured ones. */
   again: boolean
+  /** It replaced a worker that hung, and has nothing to do until something changes. */
+  benched: boolean
+  /** Watches over a run of the visitor's own code. */
+  watchdog: ReturnType<typeof setTimeout> | null
 }
 
 /** The far end of the timeline of a playback. */
 export const TIMELINE = 1000
+export const STUCK = `Your sort did not finish within ${OWN_TIMEOUT_MS / 1000} seconds.`
 
 /** Finished runs on their way over the screen. */
 interface Playback {
@@ -123,6 +129,7 @@ export function createController(
   function spawn(side: Side): void {
     drop()
     const before = channels.get(side)
+    if (before) calm(before)
     before?.link.close()
     const link = connect(
       side,
@@ -144,15 +151,46 @@ export function createController(
       result: null,
       recording: null,
       again: false,
+      benched: false,
+      watchdog: null,
     }
     channels.set(side, channel)
     store.dispatch(actions.loading({ side, local: offline() || !!before?.ready }))
     link.send({ type: 'init', base })
   }
 
-  function config(): Config {
-    const { algorithm, length, distribution, seed, descending } = settings
-    return { algorithm, length, distribution, seed, descending }
+  function config(side: Side): Config {
+    const { algorithm, length, distribution, seed, descending, source, opponent } = settings
+    const shared = { algorithm, length, distribution, seed, descending }
+    if (algorithm !== 'own') return shared
+    return side === 'python' ? { ...shared, source } : { ...shared, algorithm: opponent }
+  }
+
+  function calm(channel: Channel): void {
+    if (channel.watchdog !== null) clearTimeout(channel.watchdog)
+    channel.watchdog = null
+  }
+
+  /** Sends work to a worker. The visitor's own code gets only so long for it. */
+  function order(side: Side, channel: Channel, message: ToWorker): void {
+    channel.link.send(message)
+    if (side !== 'python' || settings.algorithm !== 'own') return
+    calm(channel)
+    channel.watchdog = setTimeout(() => giveUp(), OWN_TIMEOUT_MS)
+  }
+
+  /** The visitor's sort hangs: only a new worker gets out of that. */
+  function giveUp(): void {
+    spawn('python')
+    // The same code would hang again: the new worker waits for other data or other code.
+    const next = channels.get('python')!
+    next.asked = wanted
+    next.benched = true
+    starting.delete('python')
+    abortLab()
+    store.dispatch(actions.failed({ side: 'python', message: STUCK }))
+    release()
+    settle()
   }
 
   /** Small inputs are played back from their real steps. */
@@ -178,7 +216,7 @@ export function createController(
     channel.busy = true
     forget(channel)
     store.dispatch(actions.preparing(side))
-    channel.link.send({ type: 'prepare', id: wanted, config: config(), trace: traceable() })
+    order(side, channel, { type: 'prepare', id: wanted, config: config(side), trace: traceable() })
   }
 
   /** New data: everything on screen belongs to the old one. */
@@ -195,6 +233,9 @@ export function createController(
     for (const [side, channel] of channels) {
       clearFrame(side)
       forget(channel)
+      // A new worker may still be on its way: the old error no longer stands.
+      if (channel.benched && !channel.ready) store.dispatch(actions.loading({ side, local: true }))
+      channel.benched = false
       prepare(side, channel)
     }
   }
@@ -218,7 +259,7 @@ export function createController(
       // A traced run has its pictures already, so it can be timed like a measurement.
       // The built-in sort offers no pictures at all, so it is measured properly instead.
       const timed = settings.mode === 'measure' || settings.algorithm === 'builtin' || channel.trace !== null
-      channel.link.send({
+      order(side, channel, {
         type: 'go',
         id: wanted,
         tick: timed ? 0 : snapshotTick(settings.length),
@@ -243,8 +284,8 @@ export function createController(
       const budget = lab.run.next(side)
       if (budget === null) continue
       channel.busy = channel.sorting = true
-      if (side === 'rust') channel.link.send({ type: 'go', id: wanted, tick: 0, budget })
-      else channel.link.send({ type: 'go', id: wanted, tick: BETWEEN_SORTS, budget, rounds: lab.run.rounds })
+      if (side === 'rust') order(side, channel, { type: 'go', id: wanted, tick: 0, budget })
+      else order(side, channel, { type: 'go', id: wanted, tick: BETWEEN_SORTS, budget, rounds: lab.run.rounds })
     }
   }
 
@@ -458,7 +499,7 @@ export function createController(
     if (channel.replay) {
       move(store.getState().race.position)
       channel.busy = channel.timing = true
-      channel.link.send({ type: 'go', id: wanted, tick: 0, budget: TIMING_MS })
+      order(side, channel, { type: 'go', id: wanted, tick: 0, budget: TIMING_MS })
     }
     release()
     roll()
@@ -467,6 +508,12 @@ export function createController(
   function receive(side: Side, channel: Channel, message: FromWorker): void {
     // A replaced worker may still have messages on the way.
     if (channels.get(side) !== channel) return
+    // An answer ends the watch. In Labs every finished sort is a sign of life too.
+    if (message.type !== 'frame') calm(channel)
+    else if (settings.mode === 'labs' && channel.watchdog !== null) {
+      calm(channel)
+      channel.watchdog = setTimeout(() => giveUp(), OWN_TIMEOUT_MS)
+    }
     if (message.type === 'ready') {
       channel.ready = true
       store.dispatch(actions.loaded({ side, runtime: message.runtime }))
@@ -537,6 +584,7 @@ export function createController(
 
   function crash(side: Side, channel: Channel, reason: string): void {
     if (channels.get(side) !== channel) return
+    calm(channel)
     channel.ready = false
     channel.busy = channel.sorting = false
     starting.delete(side)
@@ -554,9 +602,9 @@ export function createController(
       store.subscribe(() => {
         const next = store.getState().settings
         if (next === settings) return
-        const fresh = (['algorithm', 'length', 'distribution', 'seed', 'descending', 'mode', 'rounds'] as const).some(
-          (key) => next[key] !== settings[key],
-        )
+        const data = ['algorithm', 'length', 'distribution', 'seed', 'descending', 'mode', 'rounds'] as const
+        const own = next.algorithm === 'own' ? (['source', 'opponent'] as const) : []
+        const fresh = [...data, ...own].some((key) => next[key] !== settings[key])
         const repaced = next.pace !== settings.pace
         settings = next
         if (repaced && playback && !lab) {
@@ -568,7 +616,8 @@ export function createController(
         if (fresh) {
           // A worker that is still sorting old data cannot hear anything: replace it.
           for (const [side, channel] of channels) {
-            if (channel.sorting) spawn(side)
+            // The same goes for one that may be stuck in the visitor's code.
+            if (channel.sorting || channel.watchdog !== null) spawn(side)
             else channel.asked = 0
           }
           renew()
@@ -630,7 +679,7 @@ export function createController(
         channel.snapshots = []
         store.dispatch(actions.running(side))
         store.dispatch(actions.progressed({ side, ...channel.result!, comparisons: 0, writes: 0 }))
-        channel.link.send({ type: 'go', id: wanted, tick: snapshotTick(settings.length), budget: 0 })
+        order(side, channel, { type: 'go', id: wanted, tick: snapshotTick(settings.length), budget: 0 })
       }
     },
     retry(side) {

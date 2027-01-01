@@ -1,11 +1,15 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
 import { fitLength, supports } from '../core/catalogue'
+import { EXAMPLE_SORT, SOURCE_LIMIT } from '../core/own'
 import type { Rounds } from './labs'
 import type { Pace } from './schedule'
 import type { Algorithm, Colouring, Config, Distribution, Mode, Side, View } from '../core/types'
 
 export interface Settings extends Config {
   mode: Mode
+  /** The visitor's Python sort, and what Rust runs against it. */
+  source: string
+  opponent: Algorithm
   /** Steps per second in step mode, 0 for "the whole run in a few seconds". */
   speed: number
   view: View
@@ -28,7 +32,7 @@ export interface Settings extends Config {
 export const SPEEDS = [0, 2, 10, 30, 100, 300, 1000, 3000, 10_000, 30_000]
 
 /** What is remembered between visits: how things look and sound, not what is being sorted. */
-export const REMEMBERED = ['view', 'pace', 'colouring', 'sound', 'volume'] as const
+export const REMEMBERED = ['view', 'pace', 'colouring', 'sound', 'volume', 'source'] as const
 
 export const MAX_SEED = 999_999_999
 
@@ -38,6 +42,8 @@ export const defaultSettings: Settings = {
   distribution: 'random',
   seed: 2048,
   descending: false,
+  source: EXAMPLE_SORT,
+  opponent: 'quick',
   mode: 'race',
   speed: 0,
   view: 'dots',
@@ -62,6 +68,14 @@ export const settingsSlice = createSlice({
         state.code = false
       }
       state.length = fitLength(state.length, payload, state.mode)
+      // There is no code of the other side to show beside one's own.
+      if (payload === 'own') state.code = false
+    },
+    sourceChosen(state, { payload }: PayloadAction<string>) {
+      state.source = payload.slice(0, SOURCE_LIMIT)
+    },
+    opponentChosen(state, { payload }: PayloadAction<Algorithm>) {
+      state.opponent = payload
     },
     modeChosen(state, { payload }: PayloadAction<Mode>) {
       if (!supports(state.algorithm, payload)) return
@@ -101,7 +115,7 @@ export const settingsSlice = createSlice({
     },
     /** Code is followed one operation after the other: turning it on also slows things down. */
     codeToggled(state) {
-      if (!state.code && !supports(state.algorithm, 'step')) return
+      if (!state.code && (!supports(state.algorithm, 'step') || state.algorithm === 'own')) return
       state.code = !state.code
       if (!state.code) return
       state.mode = 'step'

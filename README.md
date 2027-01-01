@@ -13,6 +13,9 @@ Rust on top, Python below, each on its own copy.
 - **Labs**: Python sorts 1, 10 or 100 times back to back, Rust as often as it can in the same
   sorting time. Every sort is a real one, played back as a field of cells.
 - **Measure**: no animation. Each side repeats the sort for half a second and shows the average.
+- **Your own (Python)**: pick it as the algorithm, write `def sort(a)` and run it against any
+  Rust algorithm. Errors are shown with their line, and a sort that hangs is stopped after ten
+  seconds.
 - **Timeline**: drag it to wind a replay or the steps back and forth, even after the run is over.
 - **Play all**: every algorithm, one after the other, with its name and operation count.
 - **Step**: up to 1,024 values, the same number of steps per second on both sides. The time is measured beside it,
