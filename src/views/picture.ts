@@ -1,4 +1,4 @@
-import { columnCount, MARK, marked, sampleAt, type Draw } from './scene'
+import { columnCount, MARK, marked, sampleAt, type Draw, type Surface } from './scene'
 
 /** The place of the `d`-th step of a Hilbert curve on a square of `side` cells, a power of two. */
 export function hilbert(side: number, d: number): [number, number] {
@@ -38,6 +38,7 @@ export function scenery(u: number, v: number, seed = 0): string {
 
 /** One pixel per cell: scaled up in one go, this is far cheaper than thousands of rectangles. */
 interface Mosaic {
+  side: number
   canvas: HTMLCanvasElement
   context: CanvasRenderingContext2D
   image: ImageData
@@ -51,13 +52,17 @@ interface Layout {
   cells: [number, number][]
   /** Colour of each step, packed as a pixel. */
   colours: Uint32Array
-  mosaic: Mosaic | null
 }
 
 const WHITE = 0xffffffff
 const BLACK = 0xff000000
 
 const layouts = new Map<string, Layout>()
+/**
+ * One per lane, never shared: a browser may copy a canvas later than it was asked to, and a lane
+ * would then show what the other side has painted in the meantime.
+ */
+const mosaics = new WeakMap<Surface, Mosaic>()
 
 let source: (u: number, v: number, seed: number) => string = scenery
 
@@ -90,13 +95,17 @@ function whiten(from: number, amount: number): number {
   )
 }
 
-function createMosaic(side: number): Mosaic | null {
+function mosaicFor(surface: Surface, side: number): Mosaic | null {
+  const kept = mosaics.get(surface)
+  if (kept?.side === side) return kept
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = side
   const context = canvas.getContext('2d')
   if (!context) return null
   const image = context.createImageData(side, side)
-  return { canvas, context, image, pixels: new Uint32Array(image.data.buffer) }
+  const mosaic = { side, canvas, context, image, pixels: new Uint32Array(image.data.buffer) }
+  mosaics.set(surface, mosaic)
+  return mosaic
 }
 
 function layout(columns: number, seed: number): Layout {
@@ -107,7 +116,7 @@ function layout(columns: number, seed: number): Layout {
   if (!found) {
     const cells = Array.from({ length: side * side }, (_, step) => hilbert(side, step))
     const colours = Uint32Array.from(cells, ([x, y]) => pixel(source((x + 0.5) / side, (y + 0.5) / side, seed)))
-    found = { side, cells, colours, mosaic: createMosaic(side) }
+    found = { side, cells, colours }
     // One seed at a time is enough to keep.
     if (layouts.size > 8) layouts.clear()
     layouts.set(key, found)
@@ -121,7 +130,8 @@ function layout(columns: number, seed: number): Layout {
  */
 export const drawPicture: Draw = (surface, { frame, width, height, descending, sweep, seed = 0 }) => {
   const count = columnCount(frame)
-  const { side, cells, colours, mosaic } = layout(count, seed)
+  const { side, cells, colours } = layout(count, seed)
+  const mosaic = mosaicFor(surface, side)
   if (!mosaic) return
   const { canvas, context, image, pixels } = mosaic
   const total = side * side

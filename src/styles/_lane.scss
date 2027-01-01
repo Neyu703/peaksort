@@ -30,6 +30,13 @@ $display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
     }
   }
 
+  &__name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 8px;
+  }
+
   &__runtime {
     color: var(--label-secondary);
     font-size: 0.75rem;
@@ -98,28 +105,12 @@ $display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
     animation: load 1.2s linear infinite;
   }
 
-  &__stats {
-    display: grid;
-    grid-template-columns: 1fr 1fr auto;
-    gap: 12px;
-    font-variant-numeric: tabular-nums;
-
-    dt {
-      color: var(--label-secondary);
-      font-size: 0.75rem;
-    }
-
-    dd {
-      font-weight: 600;
-      font-size: 0.9375rem;
-    }
-  }
-
   &__status {
-    min-width: 6.5em;
-    text-align: right;
+    color: var(--label-secondary);
+    font-weight: 600;
+    font-size: 0.875rem;
 
-    &--done dd {
+    &--done {
       color: var(--lane);
 
       &::before {
@@ -127,7 +118,7 @@ $display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
       }
     }
 
-    &--failed dd {
+    &--failed {
       color: var(--danger);
     }
   }
@@ -147,14 +138,6 @@ $display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
     flex-direction: row;
     align-items: baseline;
     gap: 8px;
-  }
-
-  // Label above number in all three, so that no count can push one of them out of line.
-  .lane__stats {
-    dt,
-    dd {
-      line-height: 1.2;
-    }
   }
 }
 

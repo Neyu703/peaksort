@@ -30,11 +30,15 @@ export interface Race {
   tour: number | null
 }
 
+export type Counts = Record<Side, number>
+
 export interface Show {
   /** Milliseconds on screen per measured millisecond. */
   scale: number
   hurried: Record<Side, boolean>
 }
+
+export const UNSORTED = 'The result is not sorted.'
 
 const lane: Lane = {
   status: 'loading',
@@ -83,6 +87,11 @@ export const raceSlice = createSlice({
       target.steps = payload.steps
       if (payload.steps) Object.assign(target, { comparisons: 0, writes: 0 })
     },
+    /** How long a run takes, measured beside the steps on show. */
+    timed(state, { payload }: PayloadAction<{ side: Side; elapsed: number; runs: number }>) {
+      const { side, ...time } = payload
+      Object.assign(state.lanes[side], time)
+    },
     started(state) {
       state.active = true
       state.watchable = false
@@ -127,7 +136,7 @@ export const raceSlice = createSlice({
       const { side, sorted, ...done } = payload
       Object.assign(state.lanes[side], done, {
         status: sorted ? 'done' : 'failed',
-        error: sorted ? '' : 'The result is not sorted.',
+        error: sorted ? '' : UNSORTED,
       })
     },
     failed(state, { payload }: PayloadAction<{ side: Side; message: string }>) {
@@ -164,6 +173,20 @@ export const raceSlice = createSlice({
     },
   },
 })
+
+/**
+ * What both sides did, as one number: the same algorithm on the same data takes the same work.
+ * While one side is ahead its count is shown. Both numbers only if they end up different.
+ */
+export function sharedCount(race: Race, kind: 'comparisons' | 'writes', stepping: boolean): number | null | Counts {
+  const { rust, python } = race.lanes
+  const counts = { rust: rust[kind], python: python[kind] }
+  if (counts.rust === null || counts.python === null) return counts.rust ?? counts.python
+  const level = stepping || (rust.status === 'done' && python.status === 'done')
+  return level && counts.rust !== counts.python
+    ? { rust: counts.rust, python: counts.python }
+    : Math.max(counts.rust, counts.python)
+}
 
 /** Steps until the longer trace ends. */
 export function totalSteps(race: Race): number {

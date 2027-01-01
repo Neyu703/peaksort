@@ -127,6 +127,9 @@ describe('app', () => {
     fireEvent.click(button('Skip'))
     expect(screen.getByText('Rust was 42× faster')).toBeTruthy()
     expect(screen.getByText('Both did exactly the same work.')).toBeTruthy()
+    // Once for both.
+    expect(screen.getAllByText('Comparisons')).toHaveLength(1)
+    expect(screen.queryByText(/^Python \d/)).toBeNull()
     expect(button('Run again')).toBeTruthy()
   })
 
@@ -162,6 +165,7 @@ describe('app', () => {
     finish(60, 30, { pythonWrites: 2, runs: 4 })
     expect(screen.getByText('Python was 2.0× faster')).toBeTruthy()
     expect(screen.getByText('Warning: the work differs.')).toBeTruthy()
+    expect(screen.getByText('Python 2')).toBeTruthy()
     expect(screen.getAllByText('average of 4 runs')).toHaveLength(2)
     cleanup()
     finish(10, 30, { comparisons: null })
@@ -214,7 +218,13 @@ describe('app', () => {
     act(() => {
       for (const side of ['rust', 'python'] as const) app.prepared(side, undefined, true)
     })
-    expect(screen.getByText(/of 4 operations/)).toBeTruthy()
+    expect(screen.getByText('0 of 4')).toBeTruthy()
+    expect(screen.getByText('Measuring…')).toBeTruthy()
+    act(() => {
+      app.done('rust', 10)
+      app.done('python', 420)
+    })
+    expect(screen.getByText('Rust was 42× faster')).toBeTruthy()
     fireEvent.click(button('Pause'))
     fireEvent.click(button('Resume'))
     fireEvent.click(button('Next'))
