@@ -208,7 +208,6 @@ export const DISTRIBUTIONS: readonly { id: Distribution; label: string }[] = [
 
 export const MODES: readonly { id: Mode; label: string; note: string }[] = [
   { id: 'race', label: 'Race', note: 'Both are timed at full speed, then played back side by side.' },
-  { id: 'measure', label: 'Measure', note: 'No animation: repeats for half a second and averages.' },
   { id: 'step', label: 'Step', note: 'Same number of steps per second on both sides.' },
   { id: 'labs', label: 'Labs', note: 'Python sorts 1, 10 or 100 times, Rust as often as it can in that time.' },
 ]

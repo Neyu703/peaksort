@@ -4,8 +4,7 @@ import { useAppDispatch, useAppSelector } from '../app/store'
 import { Controls, Transport } from './Controls'
 import { Lane } from './Lane'
 import { Legend } from './Legend'
-import { Timeline } from './Timeline'
-import { Toolbar } from './Toolbar'
+import { CodeTabs } from './Toolbar'
 import { Verdict } from './Verdict'
 import { Work } from './Work'
 
@@ -70,25 +69,23 @@ export function App() {
   useVisibility()
   usePlayback()
   const code = useAppSelector((state) => state.settings.code)
-  // Labs has no arrays to look at or listen to: what concerns them is put away.
-  const labs = useAppSelector((state) => state.settings.mode === 'labs')
+  // Stepping is all about what happens: its counts and marks stay in view.
+  const stepping = useAppSelector((state) => state.settings.mode === 'step')
   return (
     <main className={code ? 'app app--code' : 'app'}>
       <header className="app__head">
         <h1>Peaksort</h1>
-        <p>The same data, the same algorithm, two languages.</p>
       </header>
-      {!labs && <Toolbar />}
       <div className="app__lanes">
         <Lane side="rust" />
         <Lane side="python" />
       </div>
       <div className="app__panel">
-        <Work />
+        {code && <CodeTabs />}
+        {stepping && <Work />}
         <Verdict />
-        <Timeline />
         <Transport />
-        {!labs && <Legend />}
+        {stepping && <Legend />}
         <Controls />
       </div>
     </main>

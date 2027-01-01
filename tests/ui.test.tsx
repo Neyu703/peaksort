@@ -71,6 +71,8 @@ function start(...parameters: Parameters<typeof setUp>) {
       <App />
     </Provider>,
   )
+  // Nearly everything beyond the start is behind this one button.
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
   return app
 }
 
@@ -135,9 +137,7 @@ describe('app', () => {
 
   it('pauses the replay and winds it with the timeline', () => {
     const app = start()
-    const slider = screen.getByLabelText<HTMLInputElement>('Timeline')
-    expect(slider.disabled).toBe(true)
-    expect(screen.getByText('No run to wind through yet')).toBeTruthy()
+    expect(screen.queryByLabelText('Timeline')).toBeNull()
     act(() => {
       for (const side of ['rust', 'python'] as const) {
         app.ready(side)
@@ -149,6 +149,7 @@ describe('app', () => {
       app.done('rust', 10)
       app.done('python', 420)
     })
+    const slider = screen.getByLabelText<HTMLInputElement>('Timeline')
     fireEvent.click(button('Pause'))
     expect(app.store.getState().race.playing).toBe(false)
     fireEvent.click(button('Resume'))
@@ -204,42 +205,47 @@ describe('app', () => {
   it('words the odd results honestly', () => {
     finish(1, 30)
     expect(screen.getByText('Rust was too quick to time')).toBeTruthy()
-    expect(screen.getByText(/Use Measure/)).toBeTruthy()
+    expect(screen.getByText(/Use more values/)).toBeTruthy()
+    cleanup()
+    finish(1, 30, { runs: 4 })
+    expect(screen.getByText(/Python took 30 ms. Both did/)).toBeTruthy()
     cleanup()
     finish(60, 30, { pythonWrites: 2, runs: 4 })
     expect(screen.getByText('Python was 2.0× faster')).toBeTruthy()
     expect(screen.getByText('Warning: the work differs.')).toBeTruthy()
     expect(screen.getByText('Python 2')).toBeTruthy()
-    expect(screen.getAllByText('average of 4 runs')).toHaveLength(2)
+    expect(screen.getAllByText(/average of 4 runs/)).toHaveLength(2)
     cleanup()
     finish(10, 30, { comparisons: null })
     expect(screen.getByText('The built-in sorts cannot be counted.')).toBeTruthy()
     cleanup()
     const app = finish(1, 30)
-    act(() => void app.store.dispatch(settingsSlice.actions.modeChosen('measure')))
-    act(() => {
-      for (const side of ['rust', 'python'] as const) {
-        app.store.dispatch(
-          raceSlice.actions.finished({ side, comparisons: 1, writes: 1, elapsed: 1, runs: 1, sorted: true }),
-        )
-      }
-    })
-    expect(screen.getByText(/Python took 1.0 ms. Both did/)).toBeTruthy()
     act(() => void app.store.dispatch(raceSlice.actions.running('rust')))
     expect(screen.getByText('Measuring')).toBeTruthy()
   })
 
   it('names the button after the mode', () => {
-    const app = start({ mode: 'measure' })
+    const app = start({ mode: 'labs' })
     act(() => {
       app.ready('rust')
       app.prepared('rust')
     })
-    expect(button('Start measuring').disabled).toBe(false)
+    expect(button('Start').disabled).toBe(false)
+    act(() => void app.store.dispatch(settingsSlice.actions.modeChosen('race')))
     act(() => {
-      app.store.dispatch(raceSlice.actions.recorded(true))
+      app.ready('rust')
+      app.prepared('rust')
     })
-    expect(button('Watch replay')).toBeTruthy()
+    expect(button('Start race')).toBeTruthy()
+  })
+
+  it('keeps the settings folded away until they are asked for', () => {
+    start()
+    expect(button('Settings').getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(button('Settings'))
+    expect(button('Settings').getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByLabelText('Seed')).toBeNull()
+    expect(screen.getByLabelText('Algorithm')).toBeTruthy()
   })
 
   it('puts the code into each lane', () => {
@@ -305,8 +311,8 @@ describe('app', () => {
     expect(settings().seed).toBe(123)
     fireEvent.click(button('New'))
     expect(settings().seed).not.toBe(123)
-    fireEvent.click(screen.getByRole('radio', { name: 'Measure' }))
-    expect(settings().mode).toBe('measure')
+    fireEvent.click(screen.getByRole('radio', { name: 'Step' }))
+    expect(settings().mode).toBe('step')
   })
 
   it('steps through a sort, by button and by key', () => {

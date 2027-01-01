@@ -7,12 +7,11 @@ Rust on top, Python below, each on its own copy.
 
 ## What you can do
 
-- **Race**: both are timed at full speed, then played back side by side on one time scale, in
+- **Race**: both are timed at full speed, short runs repeated for half a second and averaged, then played back side by side on one time scale, in
   slow motion where the real run is over in a blink. The faster side shows for about four seconds
   (or eight, or its real time), after that the slower one fast-forwards.
 - **Labs**: Python sorts 1, 10 or 100 times back to back, Rust as often as it can in the same
   sorting time. Every sort is a real one, and every tile shows its values being put in order.
-- **Measure**: no animation. Each side repeats the sort for half a second and shows the average.
 - **Your own (Python)**: pick it as the algorithm, write `def sort(a)` and run it against any
   Rust algorithm. Errors are shown with their line, and a sort that hangs is stopped after ten
   seconds.
@@ -48,8 +47,8 @@ It can be added to the home screen and works offline after the first visit.
 - Every time is an average over many repeats, about half a second of them. A single short sort can
   take twice as long as the next one, depending on what the device is doing with its processor
   cores, and no warm-up changes that. In **Labs**, trust 10 or 100 sorts more than one.
-- A first run also pays for the browser compiling the WebAssembly, so **Race** shows Rust somewhat
-  slower than **Measure** does. Use Measure for numbers.
+- A first run also pays for the browser compiling the WebAssembly. A short run is therefore
+  repeated for half a second and averaged; a longer one counts as it was.
 
 ## Build
 

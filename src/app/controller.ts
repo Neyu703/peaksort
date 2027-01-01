@@ -11,7 +11,7 @@ import { createSchedule } from './schedule'
 import { settingsSlice, type Settings } from './settings'
 import type { AppStore } from './store'
 
-/** Measure mode repeats a run until this much sorting time has passed. */
+/** A measured run is repeated until this much sorting time has passed. */
 export const MEASURE_MS = 500
 /** Step mode shows the time as well, measured while the steps are being looked at. */
 export const TIMING_MS = 200
@@ -56,8 +56,12 @@ interface Channel {
   snapshots: Progress[]
   result: Done | null
   recording: Recording | null
-  /** The run under way only records: its times do not replace the measured ones. */
+  /** The run under way only records, for Labs: its times are not used. */
   again: boolean
+  /** The run under way takes pictures, which leaves no time to repeat it. */
+  pictures: boolean
+  /** It is repeating a short run, whose pictures are already taken. */
+  retiming: boolean
   /** It replaced a worker that hung, and has nothing to do until something changes. */
   benched: boolean
   /** Watches over a run of the visitor's own code. */
@@ -156,6 +160,8 @@ export function createController(
       result: null,
       recording: null,
       again: false,
+      pictures: false,
+      retiming: false,
       benched: false,
       watchdog: null,
     }
@@ -211,6 +217,8 @@ export function createController(
       result: null,
       recording: null,
       again: false,
+      pictures: false,
+      retiming: false,
       timing: false,
     })
   }
@@ -259,11 +267,12 @@ export function createController(
       channel.busy = channel.sorting = true
       channel.snapshots = []
       channel.result = channel.recording = null
-      channel.again = false
+      channel.again = channel.retiming = false
       store.dispatch(actions.running(side))
       // A traced run has its pictures already, so it can be timed like a measurement.
       // The built-in sort offers no pictures at all, so it is measured properly instead.
-      const timed = settings.mode === 'measure' || settings.algorithm === 'builtin' || channel.trace !== null
+      const timed = settings.algorithm === 'builtin' || channel.trace !== null
+      channel.pictures = !timed
       order(side, channel, {
         type: 'go',
         id: wanted,
@@ -427,8 +436,7 @@ export function createController(
     if (starting.size || [...channels.values()].some((channel) => channel.sorting)) return
     const results = [...channels.values()].filter((channel) => channel.result)
     store.dispatch(actions.recorded(results.length > 0))
-    const fresh = results.some((channel) => !channel.again)
-    if (results.length && (settings.mode === 'race' || !fresh)) play()
+    if (results.length) play()
     else store.dispatch(actions.stopped())
   }
 
@@ -599,14 +607,12 @@ export function createController(
       if (sorted) store.dispatch(actions.timed({ side, elapsed, runs }))
       else store.dispatch(actions.failed({ side, message: UNSORTED }))
     } else if (message.type === 'frame') {
+      // The pictures of a repeated run have been taken already.
+      if (channel.retiming) return
       const { columns, comparisons, writes, elapsed } = message
-      if (settings.mode === 'measure' && !channel.again) {
-        showFrame(side, columns, settings.length)
-      } else {
-        channel.snapshots = keep(channel.snapshots, { columns, comparisons, writes, elapsed })
-      }
+      channel.snapshots = keep(channel.snapshots, { columns, comparisons, writes, elapsed })
       // While measuring, only the numbers move: the pictures are shown afterwards.
-      if (!channel.again) store.dispatch(actions.progressed({ side, comparisons, writes, elapsed }))
+      store.dispatch(actions.progressed({ side, comparisons, writes, elapsed }))
     } else {
       finish(side, channel, message)
     }
@@ -614,16 +620,22 @@ export function createController(
 
   function finish(side: Side, channel: Channel, done: Done): void {
     const { comparisons, writes, elapsed, runs, sorted } = done
-    if (channel.again && channel.result) {
-      channel.recording = record(side, channel)
-    } else if (sorted) {
+    if (sorted) {
       channel.result = { comparisons, writes, elapsed, runs, sorted }
       // In a race the lane stays unfinished until it has been played back.
-      if (settings.mode === 'race') store.dispatch(actions.progressed({ side, comparisons, writes, elapsed }))
-      else store.dispatch(actions.finished({ side, ...channel.result }))
+      store.dispatch(actions.progressed({ side, comparisons, writes, elapsed }))
+      // One short run is a shaky measure: repeat it, now that its pictures are taken.
+      if (channel.pictures && !traceable() && elapsed < MEASURE_MS / 2) {
+        channel.pictures = false
+        channel.retiming = true
+        channel.busy = channel.sorting = true
+        order(side, channel, { type: 'go', id: wanted, tick: 0, budget: MEASURE_MS })
+        return
+      }
     } else {
       store.dispatch(actions.finished({ side, comparisons, writes, elapsed, runs, sorted }))
     }
+    channel.retiming = false
     settle()
   }
 
@@ -708,24 +720,7 @@ export function createController(
         playLab()
         return
       }
-      const missing = [...channels].filter(
-        ([, channel]) => channel.result && !channel.trace && !channel.snapshots.length,
-      )
-      if (!missing.length) {
-        play()
-        return
-      }
-      // Measuring takes no pictures: sort once more to get them, and keep the measured times.
-      drop()
-      store.dispatch(actions.started())
-      for (const [side, channel] of missing) {
-        channel.again = true
-        channel.busy = channel.sorting = true
-        channel.snapshots = []
-        store.dispatch(actions.running(side))
-        store.dispatch(actions.progressed({ side, ...channel.result!, comparisons: 0, writes: 0 }))
-        order(side, channel, { type: 'go', id: wanted, tick: snapshotTick(settings.length), budget: 0 })
-      }
+      play()
     },
     retry(side) {
       spawn(side)

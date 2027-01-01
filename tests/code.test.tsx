@@ -10,7 +10,7 @@ import { describeOperation } from '../src/code/describe'
 import { SOURCES } from '../src/code/sources'
 import { CodeView } from '../src/ui/CodeView'
 import { Structure } from '../src/ui/Structure'
-import { Toolbar } from '../src/ui/Toolbar'
+import { CodeTabs, Toolbar } from '../src/ui/Toolbar'
 import { Verdict } from '../src/ui/Verdict'
 import { events } from './fakes'
 
@@ -110,7 +110,12 @@ describe('structure', () => {
 
 describe('code switch', () => {
   it('slows down to single steps and offers one language at a time', () => {
-    const store = within(<Toolbar />)
+    const store = within(
+      <>
+        <Toolbar />
+        <CodeTabs />
+      </>,
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Code' }))
     expect(store.getState().settings).toMatchObject({ code: true, mode: 'step', speed: 2, length: 1024 })
     fireEvent.click(screen.getByRole('radio', { name: 'Python' }))

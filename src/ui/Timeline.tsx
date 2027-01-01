@@ -12,11 +12,12 @@ export function Timeline() {
   const scrub = useAppSelector((state) => state.race.scrub)
 
   const max = total || TIMELINE
-  const value = total ? position : Math.round((scrub ?? 0) * TIMELINE)
-  const ready = total > 0 || scrub !== null
-  let text = 'No run to wind through yet'
-  if (total) text = `Step ${formatCount(position)} of ${formatCount(total)}`
-  else if (scrub !== null) text = `${Math.round(scrub * 100)} % of the replay`
+  const value = total ? position : Math.round(Number(scrub) * TIMELINE)
+  // Nothing to wind through, nothing to show.
+  if (!total && scrub === null) return null
+  const text = total
+    ? `Step ${formatCount(position)} of ${formatCount(total)}`
+    : `${Math.round(Number(scrub) * 100)} % of the replay`
 
   return (
     <div className="timeline">
@@ -29,7 +30,6 @@ export function Timeline() {
         max={max}
         step={1}
         value={value}
-        disabled={!ready}
         aria-valuetext={text}
         onChange={(event) => dispatch(commands.seek(Number(event.target.value)))}
       />

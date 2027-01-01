@@ -59,7 +59,7 @@ describe('racing', () => {
   })
 
   it('does not wait for a side that is still loading, and lets it run when it arrives', () => {
-    const { controller, prepared, ready, last, done, store } = open({ mode: 'measure' })
+    const { controller, prepared, ready, last, done, store } = open({ algorithm: 'builtin' })
     ready('rust')
     prepared('rust')
     controller.start()
@@ -70,6 +70,7 @@ describe('racing', () => {
     prepared('python')
     expect(last('python').type).toBe('go')
     done('python')
+    controller.stop()
     expect(store.getState().race.active).toBe(false)
   })
 
@@ -370,50 +371,41 @@ describe('playing a race back', () => {
         writes: 8,
         elapsed: 10,
       })
-      done(side, 10)
+      done(side, 300)
     }
     expect(store.getState().race.show).not.toBeNull()
     controller.tick(100_000)
     expect(lanes().rust.status).toBe('done')
   })
 
-  it('takes the pictures for a replay after measuring, and keeps the measured times', () => {
-    const { controller, store, prepared, done, worker, job, lanes, last } = loaded({
-      length: 100_000,
-      mode: 'measure',
-    })
+  it('repeats a short run whose pictures took its only try', () => {
+    const { controller, store, prepared, done, worker, job, lanes, last } = loaded({ length: 100_000 })
     prepared('rust')
     prepared('python')
     controller.start()
-    worker('rust').reply({
-      type: 'frame',
-      id: job('rust'),
-      columns: new Uint32Array([4, 4, 4]),
-      comparisons: 1,
-      writes: 1,
-      elapsed: 10,
-    })
-    expect(readFrame('rust').columns).toEqual(new Uint32Array([4, 4, 4]))
-    done('rust', 10)
-    done('python', 400)
-    expect(lanes().rust.status).toBe('done')
-    expect(store.getState().race).toMatchObject({ active: false, watchable: true })
-    controller.watch()
-    expect(last('rust')).toMatchObject({ tick: snapshotTick(100_000), budget: 0 })
-    for (const side of ['rust', 'python'] as const) {
+    const frame = (side: 'rust' | 'python', value: number) =>
       worker(side).reply({
         type: 'frame',
         id: job(side),
-        columns: new Uint32Array([5, 5, 5]),
+        columns: new Uint32Array([value, value, value]),
         comparisons: 9,
         writes: 8,
-        elapsed: 99,
+        elapsed: value,
       })
-      done(side, 99)
-    }
+    frame('rust', 4)
+    done('rust', 10)
+    expect(last('rust')).toMatchObject({ tick: 0, budget: MEASURE_MS })
+    // The picture at the end of the repeat is not part of the replay.
+    frame('rust', 5)
+    done('rust', 8)
+    // A run that takes long enough is not repeated.
+    done('python', 400)
+    expect(last('python')).toMatchObject({ budget: 0 })
     expect(store.getState().race.show).not.toBeNull()
     controller.stop()
-    expect(lanes().rust.elapsed).toBe(10)
+    expect(readFrame('rust').columns).toEqual(new Uint32Array([4, 4, 4]))
+    expect(lanes().rust.elapsed).toBe(8)
+    expect(lanes().python.elapsed).toBe(400)
   })
 
   it('plays a run without any picture as a jump to the end', () => {
@@ -421,8 +413,8 @@ describe('playing a race back', () => {
     prepared('rust')
     prepared('python')
     controller.start()
-    done('rust')
-    done('python')
+    done('rust', 300)
+    done('python', 300)
     controller.tick(100_000)
     expect(store.getState().race.active).toBe(false)
     expect(lanes().rust.status).toBe('done')

@@ -9,7 +9,7 @@ import { PhotoPicker } from './PhotoPicker'
 const { actions } = settingsSlice
 
 /** Narrow screens show one language's code at a time. */
-function CodeTabs() {
+export function CodeTabs() {
   const dispatch = useAppDispatch()
   const side = useAppSelector((state) => state.settings.codeSide)
   return (
@@ -90,7 +90,6 @@ export function Toolbar() {
           />
         </svg>
       </button>
-      {code && <CodeTabs />}
       {view === 'picture' && <PhotoPicker />}
     </div>
   )

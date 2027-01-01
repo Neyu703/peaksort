@@ -3,7 +3,7 @@ import type { Lane } from '../app/race'
 import { info, MODES, TOUR } from '../core/catalogue'
 import { describeScale } from '../app/schedule'
 import { factor, formatCount, formatFactor, formatTime } from '../core/format'
-import type { Algorithm, Mode } from '../core/types'
+import type { Algorithm } from '../core/types'
 
 interface Words {
   headline: string
@@ -11,7 +11,7 @@ interface Words {
 }
 
 /** Who was faster, once both times are known. */
-function compare(rust: Lane, python: Lane, algorithm: Algorithm, mode: Mode, opponent: Algorithm): Words | null {
+function compare(rust: Lane, python: Lane, algorithm: Algorithm, opponent: Algorithm): Words | null {
   if (rust.elapsed === null || python.elapsed === null) return null
   if (algorithm === 'stalin') {
     return {
@@ -30,7 +30,7 @@ function compare(rust: Lane, python: Lane, algorithm: Algorithm, mode: Mode, opp
           ? 'Both did exactly the same work.'
           : 'Warning: the work differs.'
   if (times === null) {
-    const advice = mode === 'race' && rust.runs === 1 ? 'Use Measure or more values.' : work
+    const advice = rust.runs === 1 ? 'Use more values.' : work
     return { headline: 'Rust was too quick to time', detail: `Python took ${formatTime(python.elapsed)}. ${advice}` }
   }
   return {
@@ -69,19 +69,19 @@ export function Verdict() {
   if (tour !== null) {
     words = {
       headline: `${tour + 1} of ${TOUR.length} · ${info(algorithm).label}`,
-      detail: steps ? (compare(rust, python, algorithm, mode, opponent)?.headline ?? 'Measuring…') : 'Recording…',
+      detail: steps ? (compare(rust, python, algorithm, opponent)?.headline ?? 'Measuring…') : 'Recording…',
     }
   } else if (show) {
     words = { headline: describeScale(show.scale), detail: 'Replay of the measured runs.' }
   } else if (mode === 'step') {
     if (steps > 0 && position >= steps) {
-      words = compare(rust, python, algorithm, mode, opponent) ?? {
+      words = compare(rust, python, algorithm, opponent) ?? {
         headline: 'Both sorted',
         detail: 'Measuring the time…',
       }
     }
   } else if (rust.status === 'done' && python.status === 'done') {
-    words = mode === 'labs' ? tally(rust, python) : compare(rust, python, algorithm, mode, opponent)
+    words = mode === 'labs' ? tally(rust, python) : compare(rust, python, algorithm, opponent)
   }
 
   return (

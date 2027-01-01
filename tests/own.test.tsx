@@ -78,7 +78,7 @@ describe('a sort of one’s own', () => {
   })
 
   it('watches a run as well, until it answers', () => {
-    const { controller, prepared, done, workers, lanes } = own({ mode: 'measure' })
+    const { controller, prepared, done, workers, lanes } = own()
     prepared('rust')
     prepared('python')
     controller.start()

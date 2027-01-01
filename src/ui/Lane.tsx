@@ -1,7 +1,7 @@
 import { commands } from '../app/commands'
 import type { Status } from '../app/race'
 import { useAppDispatch, useAppSelector } from '../app/store'
-import { formatCount, formatTime } from '../core/format'
+import { formatTime } from '../core/format'
 import type { Side } from '../core/types'
 import { CodeView } from './CodeView'
 import { LabStage } from './LabStage'
@@ -58,19 +58,10 @@ export function Lane({ side }: { side: Side }) {
             <h2 id={`lane-${side}`}>{name}</h2>
             <p className={`lane__status lane__status--${status === 'Sorted' ? 'done' : lane.status}`}>{status}</p>
           </div>
-          <p className="lane__runtime">
-            {lane.runtime || (side === 'python' ? 'CPython in WebAssembly' : 'WebAssembly')}
-          </p>
         </div>
         <p className="lane__time">
           <span className="lane__value">{formatTime(lane.elapsed)}</span>
-          <span className="lane__unit">
-            {show?.hurried[side]
-              ? 'fast-forwarding'
-              : lane.runs > 1
-                ? `average of ${formatCount(lane.runs)} runs`
-                : 'sorting time'}
-          </span>
+          {show?.hurried[side] && <span className="lane__unit">fast-forwarding</span>}
         </p>
       </header>
 

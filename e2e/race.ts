@@ -72,6 +72,11 @@ try {
       document.documentElement.scrollHeight - innerHeight,
     ])
     console.log(name, 'overflow x/y:', overflow.join('/'))
+    const below = await page.evaluate(() => {
+      scrollTo(0, 0)
+      return document.querySelector('.button--primary')!.getBoundingClientRect().bottom - innerHeight
+    })
+    check(below <= 0, `${name}: the start button is ${below}px below the first screen`)
     check(overflow[0]! <= 0, `${name}: scrolls sideways by ${overflow[0]}px`)
     check(!errors.length, `${name}: console errors: ${errors.join('; ')}`)
     await context.close()
@@ -94,11 +99,9 @@ try {
   await ready(page)
   console.log('offline: loaded')
 
-  await page.getByRole('radio', { name: 'Measure' }).check()
-  await ready(page)
-  console.log('offline measure:', await race(page, 'Start measuring'))
+  console.log('offline race:', await race(page, 'Run again'))
 
-  await page.getByRole('radio', { name: 'Race' }).check()
+  await page.getByRole('button', { name: 'Settings' }).click()
   await page.selectOption('#algorithm', 'insertion')
   // The slider's last place: 10,000 values, long enough to be stopped.
   await page.locator('#length').press('End')

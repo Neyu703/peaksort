@@ -452,3 +452,15 @@ input[type='text'] {
     overflow-wrap: anywhere;
   }
 }
+
+.controls__settings {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.about {
+  color: var(--label-secondary);
+  font-size: 0.8125rem;
+  list-style: none;
+}

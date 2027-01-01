@@ -116,6 +116,7 @@ export const raceSlice = createSlice({
     showing(state, { payload }: PayloadAction<{ scale: number; sides: Side[] }>) {
       state.active = true
       state.playing = true
+      state.scrub = 0
       state.show = { scale: payload.scale, hurried: { rust: false, python: false } }
       for (const side of payload.sides) {
         const target = state.lanes[side]

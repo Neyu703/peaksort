@@ -63,18 +63,13 @@ body {
       text-transform: uppercase;
       letter-spacing: 0.04em;
     }
-
-    p {
-      color: var(--label-secondary);
-      font-size: 0.875rem;
-    }
   }
 
   &__lanes {
     display: grid;
     // The two lanes fill the first screen together with the start button; the settings follow below.
     grid-template-rows: repeat(2, minmax(180px, 1fr));
-    height: calc(100svh - 312px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    height: calc(100svh - 260px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     min-height: 376px;
     gap: 16px;
   }
@@ -151,7 +146,7 @@ body {
   .app {
     display: grid;
     grid-template-columns: minmax(0, 1fr) clamp(280px, 30vw, 400px);
-    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
     height: 100svh;
     min-height: 0;
 
@@ -159,14 +154,9 @@ body {
       grid-column: 1 / -1;
     }
 
-    .toolbar {
-      grid-column: 2;
-      grid-row: 2;
-    }
-
     &__lanes {
       grid-column: 1;
-      grid-row: 2 / -1;
+      grid-row: 2;
       grid-template-rows: repeat(2, minmax(0, 1fr));
       height: auto;
       min-height: 0;
@@ -174,7 +164,7 @@ body {
 
     &__panel {
       grid-column: 2;
-      grid-row: 3;
+      grid-row: 2;
     }
 
     &__panel {
@@ -209,10 +199,6 @@ body {
 @media (orientation: landscape) and (max-height: 600px) {
   .app {
     gap: 8px 16px;
-
-    &__head p {
-      display: none;
-    }
 
     &__head h1 {
       font-size: 1.25rem;
