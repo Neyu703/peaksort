@@ -18,7 +18,7 @@ export interface FakeWorker {
 }
 
 /** The app with workers that only do what a test tells them to. */
-export function setUp(settings: Partial<Settings> = {}) {
+export function setUp(settings: Partial<Settings> = {}, offline = false) {
   const services: Services = { controller: null }
   const store = createStore({ ...defaultSettings, ...settings }, services)
   const workers: Record<Side, FakeWorker[]> = { rust: [], python: [] }
@@ -27,7 +27,7 @@ export function setUp(settings: Partial<Settings> = {}) {
     workers[side].push(worker)
     return { send: (message) => worker.sent.push(message), close: () => void (worker.closed = true) }
   }
-  const controller = createController(store, connect, 'base/')
+  const controller = createController(store, connect, 'base/', () => offline)
   services.controller = controller
 
   const worker = (side: Side): FakeWorker => workers[side].at(-1)!

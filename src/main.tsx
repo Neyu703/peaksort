@@ -5,7 +5,7 @@ import { connectWith } from './app/connect'
 import { recall, remember } from './app/memory'
 import { createSynth } from './audio/sound'
 import { createController } from './app/controller'
-import { registerWorker } from './app/offline'
+import { keepStorage, registerWorker } from './app/offline'
 import { createStore, type Services } from './app/store'
 import { App } from './ui/App'
 import '@fontsource/barlow/latin-400.css'
@@ -34,7 +34,14 @@ const connect = connectWith((side) =>
     ? new Worker(new URL('./worker/rust.worker.ts', import.meta.url), { type: 'module' })
     : new Worker(new URL('./worker/python.worker.ts', import.meta.url), { type: 'module' }),
 )
-services.controller = createController(store, connect, new URL('pyodide/', document.baseURI).href)
+services.controller = createController(
+  store,
+  connect,
+  new URL('pyodide/', document.baseURI).href,
+  () =>
+    // A page under the service worker gets every file from its cache.
+    'serviceWorker' in navigator && navigator.serviceWorker.controller !== null,
+)
 services.controller.open()
 
 createRoot(document.getElementById('root')!).render(
@@ -57,12 +64,13 @@ if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
   })
 }
 
-// Only once Python has arrived: the service worker then finds its 12 MB in the HTTP cache
+// Only once Python has arrived: the service worker then finds its files in the HTTP cache
 // instead of downloading them a second time alongside.
 if (import.meta.env.PROD) {
   const unsubscribe = store.subscribe(() => {
-    if (store.getState().race.lanes.python.status === 'loading') return
+    if (['loading', 'starting'].includes(store.getState().race.lanes.python.status)) return
     unsubscribe()
     registerWorker(navigator.serviceWorker)
+    keepStorage(navigator.storage, matchMedia('(display-mode: standalone)').matches)
   })
 }

@@ -82,6 +82,13 @@ try {
   await page.goto(url)
   await ready(page)
   await page.evaluate(() => navigator.serviceWorker.ready)
+  const second = await context.newPage()
+  const fetched: string[] = []
+  second.on('response', (response) => response.fromServiceWorker() || fetched.push(response.url()))
+  await second.goto(url)
+  await ready(second)
+  check(!fetched.length, `second visit: downloaded ${fetched.join(', ')}`)
+  await second.close()
   await context.setOffline(true)
   await page.reload()
   await ready(page)

@@ -4,3 +4,8 @@ export function registerWorker(container: ServiceWorkerContainer | undefined): v
     console.warn(error)
   })
 }
+
+/** Asks the browser not to clear the offline files. Only when installed: in a tab some browsers would show a prompt. */
+export function keepStorage(storage: StorageManager | undefined, installed: boolean): void {
+  if (installed) storage?.persist().catch(() => undefined)
+}

@@ -2,7 +2,7 @@ import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
 import type { Side } from '../core/types'
 import type { Done } from '../worker/protocol'
 
-export type Status = 'loading' | 'preparing' | 'ready' | 'running' | 'done' | 'failed'
+export type Status = 'loading' | 'starting' | 'preparing' | 'ready' | 'running' | 'done' | 'failed'
 
 export interface Lane {
   status: Status
@@ -65,9 +65,10 @@ export const raceSlice = createSlice({
   name: 'race',
   initialState: initialRace,
   reducers: {
-    loading(state, { payload }: PayloadAction<Side>) {
-      reset(state.lanes[payload])
-      state.lanes[payload].status = 'loading'
+    /** `local`: the files are on the device, so nothing is downloaded. */
+    loading(state, { payload }: PayloadAction<{ side: Side; local: boolean }>) {
+      reset(state.lanes[payload.side])
+      state.lanes[payload.side].status = payload.local ? 'starting' : 'loading'
     },
     loaded(state, { payload }: PayloadAction<{ side: Side; runtime: string }>) {
       state.lanes[payload.side].runtime = payload.runtime

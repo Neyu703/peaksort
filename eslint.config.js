@@ -21,6 +21,13 @@ export default tseslint.config(
   {
     files: ['**/*.js'],
     extends: [tseslint.configs.disableTypeChecked],
-    languageOptions: { globals: { ...globals.serviceworker, __FILES__: 'readonly' } },
+    languageOptions: {
+      globals: {
+        ...globals.serviceworker,
+        __FILES__: 'readonly',
+        __PYTHON__: 'readonly',
+        __PYTHON_FILES__: 'readonly',
+      },
+    },
   },
 )

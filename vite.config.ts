@@ -3,7 +3,10 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
+import pyodide from 'pyodide/package.json' with { type: 'json' }
 import { defineConfig } from 'vitest/config'
+
+const PYTHON_CACHE = `peaksort-python-${pyodide.version}`
 
 function files(folder: string): string[] {
   return readdirSync(folder, { withFileTypes: true }).flatMap((entry) =>
@@ -26,10 +29,15 @@ function serviceWorker(): Plugin {
         .sort()
       const hash = createHash('sha256').update(template)
       for (const file of built) hash.update(file).update(readFileSync(join(dist, file)))
-      const listed = built.map((file) => (file === 'index.html' ? './' : file))
+      const isPython = (file: string) => file.startsWith('pyodide/')
+      const listed = built.filter((file) => !isPython(file)).map((file) => (file === 'index.html' ? './' : file))
       writeFileSync(
         join(dist, 'sw.js'),
-        template.replace('__BUILD__', hash.digest('hex').slice(0, 16)).replace('__FILES__', JSON.stringify(listed)),
+        template
+          .replace('__BUILD__', hash.digest('hex').slice(0, 16))
+          .replace('__FILES__', JSON.stringify(listed))
+          .replace('__PYTHON__', JSON.stringify(PYTHON_CACHE))
+          .replace('__PYTHON_FILES__', JSON.stringify(built.filter(isPython))),
       )
     },
   }

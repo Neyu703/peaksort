@@ -71,7 +71,7 @@ export interface Controller {
   tick: (milliseconds: number) => void
 }
 
-export function createController(store: AppStore, connect: Connect, base: string): Controller {
+export function createController(store: AppStore, connect: Connect, base: string, offline: () => boolean): Controller {
   const channels = new Map<Side, Channel>()
   const { actions } = raceSlice
   let wanted = 0
@@ -82,7 +82,8 @@ export function createController(store: AppStore, connect: Connect, base: string
   let show: { schedule: Schedule; clock: number; sides: Set<Side> } | null = null
 
   function spawn(side: Side): void {
-    channels.get(side)?.link.close()
+    const before = channels.get(side)
+    before?.link.close()
     const link = connect(
       side,
       (message) => receive(side, channel, message),
@@ -104,7 +105,7 @@ export function createController(store: AppStore, connect: Connect, base: string
       again: false,
     }
     channels.set(side, channel)
-    store.dispatch(actions.loading(side))
+    store.dispatch(actions.loading({ side, local: offline() || !!before?.ready }))
     link.send({ type: 'init', base })
   }
 

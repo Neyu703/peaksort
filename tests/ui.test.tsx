@@ -80,10 +80,17 @@ const press = (key: string, target: Element | Window = window, options: Keyboard
 const paint = () => act(() => frames.splice(0).forEach((callback) => callback(performance.now() + 50)))
 
 describe('app', () => {
+  it('says that it starts when the files are already on the device', () => {
+    start({}, true)
+    expect(screen.getByText('Starting Rust…')).toBeTruthy()
+    expect(screen.getByText('Starting Python…')).toBeTruthy()
+    expect(screen.getAllByText('Starting')).toHaveLength(2)
+  })
+
   it('shows loading, then a whole race with its verdict', () => {
     const app = start()
     expect(screen.getByText('Loading Rust…')).toBeTruthy()
-    expect(screen.getByText('Loading Python… about 12 MB, once')).toBeTruthy()
+    expect(screen.getByText('Loading Python… about 6 MB, once')).toBeTruthy()
     expect(button('Start race').disabled).toBe(true)
     act(() => app.ready('rust'))
     expect(screen.getAllByText('Making data…')).toHaveLength(1)

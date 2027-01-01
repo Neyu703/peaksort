@@ -13,6 +13,8 @@ function describe(status: Status, measuring: boolean): string {
   switch (status) {
     case 'loading':
       return 'Loading'
+    case 'starting':
+      return 'Starting'
     case 'preparing':
       return 'Making data'
     case 'ready':
@@ -41,7 +43,7 @@ export function Lane({ side }: { side: Side }) {
   if (stepping && lane.steps > 0 && (playing || position > 0)) {
     status = position >= lane.steps ? 'Sorted' : playing ? 'Playing' : 'Paused'
   }
-  const busy = lane.status === 'loading' || lane.status === 'preparing'
+  const busy = lane.status === 'loading' || lane.status === 'starting' || lane.status === 'preparing'
   const unmeasured = stepping || lane.elapsed === null
 
   return (
@@ -86,9 +88,11 @@ export function Lane({ side }: { side: Side }) {
               <p>
                 {lane.status === 'preparing'
                   ? 'Making data…'
-                  : side === 'python'
-                    ? 'Loading Python… about 12 MB, once'
-                    : 'Loading Rust…'}
+                  : lane.status === 'starting'
+                    ? `Starting ${name}…`
+                    : side === 'python'
+                      ? 'Loading Python… about 6 MB, once'
+                      : 'Loading Rust…'}
               </p>
               <span className="lane__loader" aria-hidden="true" />
             </div>

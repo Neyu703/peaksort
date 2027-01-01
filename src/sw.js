@@ -2,21 +2,31 @@
 const PREFIX = 'peaksort-'
 const CACHE = PREFIX + '__BUILD__'
 const FILES = __FILES__
+// Python is most of the download and rarely changes, so it outlives a build.
+const PYTHON = __PYTHON__
+const PYTHON_FILES = __PYTHON_FILES__
+
+async function complete(name, files) {
+  const cache = await caches.open(name)
+  const found = await Promise.all(files.map((file) => cache.match(file, { ignoreVary: true })))
+  // 'no-cache' revalidates with the server, so an unchanged file is not downloaded twice.
+  await cache.addAll(files.filter((_, at) => !found[at]).map((file) => new Request(file, { cache: 'no-cache' })))
+}
+
+async function find(wanted) {
+  for (const name of [CACHE, PYTHON]) {
+    const hit = await (await caches.open(name)).match(wanted, { ignoreVary: true })
+    if (hit) return hit
+  }
+}
 
 addEventListener('install', (event) => {
-  // 'no-cache' revalidates with the server, so an unchanged file is not downloaded twice.
-  const fresh = FILES.map((file) => new Request(file, { cache: 'no-cache' }))
-  event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((cache) => cache.addAll(fresh))
-      .then(() => skipWaiting()),
-  )
+  event.waitUntil(Promise.all([complete(CACHE, FILES), complete(PYTHON, PYTHON_FILES)]).then(() => skipWaiting()))
 })
 
 addEventListener('activate', (event) => {
   // Other apps live on the same origin: touch only our own caches.
-  const old = (key) => key.startsWith(PREFIX) && key !== CACHE
+  const old = (key) => key.startsWith(PREFIX) && key !== CACHE && key !== PYTHON
   event.waitUntil(
     caches
       .keys()
@@ -29,10 +39,5 @@ addEventListener('fetch', (event) => {
   const { request } = event
   if (request.method !== 'GET') return
   const wanted = request.mode === 'navigate' ? './' : request
-  event.respondWith(
-    caches
-      .open(CACHE)
-      .then((cache) => cache.match(wanted, { ignoreVary: true }))
-      .then((hit) => hit ?? fetch(request)),
-  )
+  event.respondWith(find(wanted).then((hit) => hit ?? fetch(request)))
 })

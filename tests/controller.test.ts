@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { asColumns, readFrame, watchFrame } from '../src/app/frames'
 import { connectWith, type WorkerLike } from '../src/app/connect'
-import { registerWorker } from '../src/app/offline'
+import { keepStorage, registerWorker } from '../src/app/offline'
 import { MEASURE_MS, SHOW_SECONDS, snapshotTick, TOUR_HOLD_MS } from '../src/app/controller'
 import { TOUR } from '../src/core/catalogue'
 import { createReplay } from '../src/app/replay'
@@ -88,7 +88,8 @@ describe('racing', () => {
     // A late answer of the replaced worker changes nothing.
     workers.python[0]!.reply({ type: 'failed', id: 1, message: 'late' })
     workers.python[0]!.crash('late')
-    expect(store.getState().race.lanes.python.status).toBe('loading')
+    // Its files are here already.
+    expect(store.getState().race.lanes.python.status).toBe('starting')
     ready('python')
   })
 
@@ -449,6 +450,16 @@ describe('plumbing', () => {
     registerWorker(undefined)
     await vi.waitFor(() => expect(warn).toHaveBeenCalled())
     expect(register).toHaveBeenCalledWith('./sw.js', { updateViaCache: 'none' })
+  })
+
+  it('asks to keep the offline files only once installed', () => {
+    const persist = vi.fn().mockRejectedValue(new Error('blocked'))
+    const storage = { persist } as unknown as StorageManager
+    keepStorage(storage, false)
+    expect(persist).not.toHaveBeenCalled()
+    keepStorage(storage, true)
+    keepStorage(undefined, true)
+    expect(persist).toHaveBeenCalledTimes(1)
   })
 
   it('keeps settings within their limits', () => {
