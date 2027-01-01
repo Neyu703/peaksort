@@ -78,7 +78,8 @@ export function createSynth(
   const audible = (): boolean => store.getState().settings.sound && context?.state === 'running'
 
   function hear(side: Side): void {
-    if (!audible()) return
+    // Labs has no sound switch on screen, so it stays quiet.
+    if (!audible() || store.getState().settings.mode === 'labs') return
     const time = now()
     if (time - played[side] < GAP_MS) return
     const frame = readFrame(side)

@@ -34,8 +34,9 @@ export interface Moment {
   /** Finished sorts of Python, and how far it is into the next one, 0 to 1. */
   python: number
   share: number
-  /** Finished sorts of Rust. */
+  /** Finished sorts of Rust, and how far it is into the next one. */
   rust: number
+  rustShare: number
 }
 
 export interface LabRun {
@@ -104,6 +105,7 @@ export function createLabRun(rounds: Rounds): LabRun {
         python: over ? last('python').runs : python.runs,
         share: over ? 0 : python.share,
         rust: reached('rust').runs,
+        rustShare: over ? 0 : reached('rust').share,
       }
     },
   }

@@ -9,7 +9,9 @@ import { createStore, type Services } from '../src/app/store'
 import { lengthsFor } from '../src/core/catalogue'
 import type { Side } from '../src/core/types'
 import { App } from '../src/ui/App'
-import { drawTally } from '../src/views/tally'
+import { drawTiles, MAX_TILES } from '../src/views/tally'
+import { asColumns, readEnds } from '../src/app/frames'
+import { events } from './fakes'
 import type { Surface } from '../src/views/scene'
 import type { Done, FromWorker, ToWorker } from '../src/worker/protocol'
 
@@ -35,8 +37,8 @@ describe('a labs run', () => {
     // What the last slice did beyond Python's time does not count.
     expect(run.result('rust')).toMatchObject({ runs: 1000, elapsed: 1 })
     expect(run.result('python')).toMatchObject({ runs: 10, elapsed: 100 })
-    expect(run.at(250)).toMatchObject({ python: 2, share: 0.5, rust: 250 })
-    expect(run.at(Infinity)).toEqual({ time: 1000, python: 10, share: 0, rust: 1000 })
+    expect(run.at(250)).toMatchObject({ python: 2, share: 0.5, rust: 250, rustShare: 0 })
+    expect(run.at(Infinity)).toEqual({ time: 1000, python: 10, share: 0, rust: 1000, rustShare: 0 })
   })
 
   it('plays back in real time within limits', () => {
@@ -51,35 +53,40 @@ describe('a labs run', () => {
   })
 })
 
-describe('the tally', () => {
-  function rects(total: number, filled: number, width = 100, height = 100) {
-    const calls: [number, number, number, number, number][] = []
+describe('the tiles', () => {
+  const columns = (...values: number[]) => asColumns(new Uint32Array(values))
+
+  function rects(total: number, done: number, current: Uint32Array | null = null, marks: number[] = []) {
+    const calls: { alpha: number; style: string; x: number; y: number; w: number; h: number }[] = []
     const surface = {
       fillStyle: '',
       globalAlpha: 1,
-      fillRect(this: { globalAlpha: number }, x: number, y: number, w: number, h: number) {
-        calls.push([this.globalAlpha, x, y, w, h])
+      fillRect(this: { globalAlpha: number; fillStyle: string }, x: number, y: number, w: number, h: number) {
+        calls.push({ alpha: this.globalAlpha, style: this.fillStyle, x, y, w, h })
       },
     } as unknown as Surface
-    drawTally(surface, { width, height, total, filled, colour: 'c' })
+    const before = columns(2, 1)
+    const after = columns(1, 2)
+    const shape = { width: 100, height: 100, length: 2, colour: 'c' }
+    drawTiles(surface, { ...shape, total, done, before, after, current, marks })
     return calls
   }
 
-  it('draws a cell per sort, the one under way partly filled', () => {
-    const calls = rects(4, 1.5)
+  it('shows finished sorts in order, the others as they came, and the one under way as it is', () => {
+    const calls = rects(2, 1, columns(2, 2), [1])
+    // Two bars per tile, and the mark on the one under way.
     expect(calls).toHaveLength(5)
-    expect(calls.filter(([alpha]) => alpha === 1)).toHaveLength(2)
-    expect(calls.at(2)![3]).toBeLessThan(calls.at(1)![3])
-    expect(rects(4, 4).every(([alpha]) => alpha === 1)).toBe(true)
+    expect(calls[0]!.h).toBeLessThan(calls[1]!.h)
+    expect(calls[2]!.h).toBe(calls[3]!.h)
+    expect(calls.at(-1)!.style).toBe('#ffffff')
+    const waiting = rects(2, 0)
+    expect(waiting[0]!.h).toBeGreaterThan(waiting[1]!.h)
+    expect(waiting.every((call) => call.alpha < 1)).toBe(true)
+    expect(rects(2, 2).every((call) => call.alpha === 1)).toBe(true)
   })
 
-  it('draws thousands of sorts as one field', () => {
-    const calls = rects(10_000, 5050)
-    expect(calls).toHaveLength(3)
-    expect(calls.slice(1)).toEqual([
-      [1, 0, 0, 100, 50],
-      [1, 0, 50, 50, 1],
-    ])
+  it('lets one picture stand for many sorts', () => {
+    expect(rects(10_000, 5000)).toHaveLength(MAX_TILES * 2)
   })
 })
 
@@ -122,6 +129,17 @@ function labs() {
     })
   const answer = (side: Side, result: Done) => replies[side]({ type: 'done', id: id(side), ...result })
   const goes = (side: Side) => sent[side].filter((message) => message.type === 'go').length
+  const picture = (side: Side) => {
+    const frame = { columns: new Uint32Array([1, 1, 1]), comparisons: 5, writes: 6, elapsed: 1 }
+    replies[side]({ type: 'frame', id: id(side), ...frame })
+    answer(side, done(1))
+  }
+  /** Starts, and lets both sides take their pictures. */
+  const start = () => {
+    controller.start()
+    picture('rust')
+    picture('python')
+  }
   /** Both measured: Python ten times 10 ms, Rust 100 sorts of 1 ms. */
   const measure = (from = 1) => {
     for (let round = from; round <= 10; round += 1) lap(round * 10)
@@ -129,7 +147,7 @@ function labs() {
     // Bounded: a run that never ends must fail the test, not hang it.
     for (let slice = 0; slice < 20 && store.getState().race.show === null; slice += 1) answer('rust', done(1, 100))
   }
-  return { store, controller, page, load, lap, answer, goes, measure, last, crashes, replies, id }
+  return { store, controller, page, load, lap, answer, goes, measure, start, picture, last, crashes, replies, id }
 }
 
 describe('labs', () => {
@@ -137,7 +155,7 @@ describe('labs', () => {
     const app = labs()
     app.load('rust')
     app.load('python')
-    app.controller.start()
+    app.start()
     expect(app.last('python')).toMatchObject({ type: 'go', budget: 0, rounds: 10 })
     app.lap(10)
     // The picture at the end of a slice of Rust is not a sort of its own.
@@ -165,13 +183,14 @@ describe('labs', () => {
     const app = labs()
     app.load('rust')
     app.load('python')
-    app.controller.start()
+    app.start()
     app.page.hidden = true
     app.lap(10)
-    expect(app.goes('rust')).toBe(0)
+    // One go was for the pictures.
+    expect(app.goes('rust')).toBe(1)
     app.page.hidden = false
     app.store.dispatch(commands.resume())
-    expect(app.goes('rust')).toBe(1)
+    expect(app.goes('rust')).toBe(2)
   })
 
   it('needs both sides, and can be stopped while measuring', () => {
@@ -182,7 +201,7 @@ describe('labs', () => {
     expect(app.goes('rust')).toBe(0)
     app.controller.retry('python')
     app.load('python')
-    app.controller.start()
+    app.start()
     app.lap(10)
     app.answer('rust', done(1, 100))
     app.controller.stop()
@@ -190,12 +209,36 @@ describe('labs', () => {
     expect([active, lab, lanes.rust.status]).toEqual([false, null, 'ready'])
   })
 
+  it('gives up when the run for the pictures does not sort', () => {
+    const app = labs()
+    app.load('rust')
+    app.load('python')
+    app.controller.start()
+    app.answer('rust', { ...done(1), sorted: false })
+    const { active, lab, lanes } = app.store.getState().race
+    expect([active, lab, lanes.rust.status]).toEqual([false, null, 'failed'])
+  })
+
+  it('needs no run for pictures when every step is on record', () => {
+    const app = labs()
+    for (const side of ['rust', 'python'] as const) {
+      app.replies[side]({ type: 'ready', runtime: side })
+      const trace = { values: new Uint32Array([2, 1]), events: events([0, 0, 1], [3, 0, 1]) }
+      app.replies[side]({ type: 'prepared', id: app.id(side), columns: new Uint32Array([2, 2, 2, 1, 1, 1]), trace })
+    }
+    app.controller.start()
+    expect(app.goes('rust')).toBe(0)
+    app.measure()
+    expect(app.store.getState().race.show).not.toBeNull()
+    expect(readEnds('rust')!.after[2]).toBe(1)
+  })
+
   it('gives up when a side fails, crashes or does not sort', () => {
     for (const how of ['unsorted', 'failed', 'crash'] as const) {
       const app = labs()
       app.load('rust')
       app.load('python')
-      app.controller.start()
+      app.start()
       app.lap(10)
       if (how === 'unsorted') app.answer('rust', { ...done(1), sorted: false })
       else if (how === 'failed') app.replies.rust({ type: 'failed', id: app.id('rust'), message: 'broke' })
@@ -264,7 +307,11 @@ describe('labs on screen', () => {
       }
     })
     fireEvent.click(screen.getByRole('button', { name: 'Start' }))
-    act(() => app.measure())
+    act(() => {
+      app.picture('rust')
+      app.picture('python')
+      app.measure()
+    })
     expect(screen.getByText('Slow motion 60×')).toBeTruthy()
     act(() => {
       app.store.dispatch(commands.tick(MIN_PLAY_MS))
@@ -286,6 +333,8 @@ describe('labs on screen', () => {
     const app = show()
     fireEvent.click(screen.getByRole('button', { name: 'Start' }))
     act(() => {
+      app.picture('rust')
+      app.picture('python')
       app.answer('python', done(0, 10))
     })
     expect(app.last('rust')).toMatchObject({ type: 'go', budget: 0 })
@@ -302,6 +351,10 @@ describe('labs on screen', () => {
       for (const side of ['rust', 'python'] as const) app.load(side)
     })
     fireEvent.click(screen.getByRole('button', { name: 'Start' }))
+    act(() => {
+      app.picture('rust')
+      app.picture('python')
+    })
     act(() => app.answer('python', done(20)))
     act(() => app.answer('rust', done(1, 20)))
     expect(screen.getByText(/One sort can be off by twice/)).toBeTruthy()

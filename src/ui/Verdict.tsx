@@ -72,7 +72,7 @@ export function Verdict() {
       detail: steps ? (compare(rust, python, algorithm, mode, opponent)?.headline ?? 'Measuring…') : 'Recording…',
     }
   } else if (show) {
-    words = { headline: describeScale(show.scale), detail: 'Both were measured first; this is the playback.' }
+    words = { headline: describeScale(show.scale), detail: 'Replay of the measured runs.' }
   } else if (mode === 'step') {
     if (steps > 0 && position >= steps) {
       words = compare(rust, python, algorithm, mode, opponent) ?? {

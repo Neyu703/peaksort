@@ -82,7 +82,7 @@ $display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
     height: 100%;
   }
 
-  // The cells of Labs leave room for the count below them.
+  // The pictures of Labs leave room for the count below them.
   &__canvas--tally {
     height: calc(100% - 1.75rem);
   }

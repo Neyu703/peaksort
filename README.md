@@ -11,7 +11,7 @@ Rust on top, Python below, each on its own copy.
   slow motion where the real run is over in a blink. The faster side shows for about four seconds
   (or eight, or its real time), after that the slower one fast-forwards.
 - **Labs**: Python sorts 1, 10 or 100 times back to back, Rust as often as it can in the same
-  sorting time. Every sort is a real one, played back as a field of cells.
+  sorting time. Every sort is a real one, and every tile shows its values being put in order.
 - **Measure**: no animation. Each side repeats the sort for half a second and shows the average.
 - **Your own (Python)**: pick it as the algorithm, write `def sort(a)` and run it against any
   Rust algorithm. Errors are shown with their line, and a sort that hangs is stopped after ten

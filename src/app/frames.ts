@@ -30,6 +30,22 @@ const EMPTY: Frame = {
 const frames: Record<Side, Frame> = { rust: EMPTY, python: EMPTY }
 const listeners: Record<Side, Set<() => void>> = { rust: new Set(), python: new Set() }
 
+/** The input of a run and what came out of it, for views that show many runs at once. */
+export interface Ends {
+  before: Uint32Array
+  after: Uint32Array
+}
+
+const ends: Record<Side, Ends | null> = { rust: null, python: null }
+
+export function readEnds(side: Side): Ends | null {
+  return ends[side]
+}
+
+export function keepEnds(side: Side, next: Ends | null): void {
+  ends[side] = next
+}
+
 export function readFrame(side: Side): Frame {
   return frames[side]
 }
@@ -73,6 +89,7 @@ export function trailFrame(
 }
 
 export function clearFrame(side: Side): void {
+  ends[side] = null
   publish(side, EMPTY)
 }
 

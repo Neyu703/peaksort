@@ -2,7 +2,7 @@ import { TOUR, TRACE_LIMIT, tourLength } from '../core/catalogue'
 import { OWN_TIMEOUT_MS } from '../core/own'
 import { SIDES, type Config, type Side } from '../core/types'
 import type { Done, FromWorker, Progress, ToWorker, Trace } from '../worker/protocol'
-import { asColumns, clearFrame, showFrame } from './frames'
+import { asColumns, clearFrame, keepEnds, readFrame, showFrame } from './frames'
 import { BETWEEN_SORTS, createLabRun, playbackLength, type LabRun, type Total } from './labs'
 import { createReplay, type Replay } from './replay'
 import { raceSlice, totalSteps, UNSORTED } from './race'
@@ -22,6 +22,11 @@ export const TOUR_HOLD_MS = 1200
 /** How often a run too large to trace is interrupted for a snapshot, in operations. */
 export function snapshotTick(length: number): number {
   return length >= 500_000 ? Math.floor(length / 2) : Math.max(100, Math.floor(length / 20))
+}
+
+/** Labs needs fewer pictures than a race: they are played over and over, small. */
+export function pictureTick(length: number): number {
+  return Math.max(100, length >> 2)
 }
 
 export interface Link {
@@ -273,12 +278,36 @@ export function createController(
     lab = { run: createLabRun(settings.rounds) }
     store.dispatch(actions.labbed({ python: 0, share: 0, rust: 0, total: null }))
     for (const side of SIDES) store.dispatch(actions.running(side))
+    // A small input has every step recorded already. A large one needs pictures of one sort first,
+    // taken apart from the measured runs.
+    for (const [side, channel] of channels) {
+      if (channel.trace || channel.snapshots.length) continue
+      channel.again = channel.busy = channel.sorting = true
+      order(side, channel, { type: 'go', id: wanted, tick: pictureTick(settings.length), budget: 0 })
+    }
     pump()
+  }
+
+  /** The answers of the run that only takes the pictures. */
+  function pictured(side: Side, channel: Channel, message: Extract<FromWorker, { type: 'frame' | 'done' }>): void {
+    if (message.type === 'frame') {
+      const { columns, comparisons, writes, elapsed } = message
+      channel.snapshots = keep(channel.snapshots, { columns, comparisons, writes, elapsed })
+      return
+    }
+    channel.again = false
+    if (message.sorted) {
+      pump()
+      return
+    }
+    abortLab()
+    store.dispatch(actions.failed({ side, message: UNSORTED }))
   }
 
   /** Gives every idle side its next run. A hidden page gets none, so nothing is sorted unseen. */
   function pump(): void {
     if (!lab || lab.run.over() || !store.getState().race.active || hidden()) return
+    if ([...channels.values()].some((channel) => channel.again)) return
     for (const [side, channel] of channels) {
       if (channel.sorting) continue
       const budget = lab.run.next(side)
@@ -347,6 +376,18 @@ export function createController(
     const { run } = lab!
     const total = run.at(Infinity).time
     const length = playbackLength(total)
+    const recordings = SIDES.map((side) => {
+      const channel = channels.get(side)!
+      const { trace, snapshots, columns } = channel
+      const result = run.result(side)
+      const recording = trace
+        ? traceRecording(side, trace, result)
+        : snapshotRecording(side, columns, snapshots, settings.length, result)
+      recording.show(1)
+      keepEnds(side, { before: trace ? asColumns(trace.values) : columns, after: readFrame(side).columns })
+      recording.show(0)
+      return { side, recording }
+    })
     enter({
       clock: 0,
       length,
@@ -357,6 +398,9 @@ export function createController(
         const done = clock === Infinity
         const moment = run.at(done ? Infinity : (total * clock) / length)
         const final = run.at(Infinity).rust
+        for (const { side, recording } of recordings) {
+          recording.show(done ? 1 : side === 'python' ? moment.share : moment.rustShare)
+        }
         store.dispatch(actions.labbed({ python: moment.python, share: moment.share, rust: moment.rust, total: final }))
         for (const side of SIDES) {
           const { comparisons, writes } = run.result(side)
@@ -542,7 +586,8 @@ export function createController(
     } else if (settings.mode === 'labs') {
       // Pictures are of no use here, and neither is a run nobody waits for any more.
       if (!lab || lab.run.over()) return
-      if (message.type === 'done') counted(side, message)
+      if (channel.again) pictured(side, channel, message)
+      else if (message.type === 'done') counted(side, message)
       else if (side === 'python') {
         const { elapsed: time, comparisons, writes } = message
         lapped({ time, comparisons, writes })
