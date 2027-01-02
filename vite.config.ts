@@ -24,8 +24,8 @@ function serviceWorker(): Plugin {
       const template = readFileSync('src/sw.js', 'utf8')
       const built = files(dist)
         .map((file) => relative(dist, file).split(sep).join('/'))
-        // The start-up picture is only for iOS, which stores it itself.
-        .filter((file) => file !== 'sw.js' && !file.startsWith('splash-'))
+        // The start-up picture is only for iOS, which stores it itself, and the link preview only for crawlers.
+        .filter((file) => file !== 'sw.js' && file !== 'preview.png' && !file.startsWith('splash-'))
         .sort()
       const hash = createHash('sha256').update(template)
       for (const file of built) hash.update(file).update(readFileSync(join(dist, file)))
